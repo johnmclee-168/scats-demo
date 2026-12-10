@@ -1,0 +1,36 @@
+# Terraform checks per module and root (fmt, validate, terraform test with mock providers). Plans
+# against AWS and applies run only in the deploy workflows, from main, after manual approval.
+name: infra
+on:
+  pull_request:
+    paths: ["infra/**", "schemas/avro/**", "insights-api/src/main/resources/athena/**", ".github/workflows/infra.yml", ".github/workflows/_terraform-module.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/**", "schemas/avro/**", "insights-api/src/main/resources/athena/**", ".github/workflows/infra.yml", ".github/workflows/_terraform-module.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infra-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  terraform:
+    strategy:
+      fail-fast: false
+      matrix:
+        path:
+          - infra/modules/lake
+          - infra/modules/stream
+          - infra/modules/glue
+          - infra/modules/athena
+          - infra/modules/guardrails
+          - infra/envs/demo/lake
+          - infra/envs/demo/stream
+          - infra/envs/demo/glue
+          - infra/envs/demo/athena
+          - infra/bootstrap
+    uses: ./.github/workflows/_terraform-module.yml
+    with: { path: "${{ matrix.path }}" }

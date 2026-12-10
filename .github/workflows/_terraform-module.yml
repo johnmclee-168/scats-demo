@@ -20,5 +20,5 @@ jobs:
         working-directory: ${{ inputs.path }}
       - run: terraform init -backend=false -input=false && terraform validate
         working-directory: ${{ inputs.path }}
-      - run: terraform test
+      - run: if [ -d tests ]; then terraform test; else echo "no terraform tests in this root"; fi
         working-directory: ${{ inputs.path }}

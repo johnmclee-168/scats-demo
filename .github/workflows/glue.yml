@@ -1,0 +1,22 @@
+# CI for the Glue module only: ruff + pytest (pure transforms, coverage gate). Deployment (upload of
+# glue/dist to S3 and Terraform script_version) is added in STAGE deploy-demo.
+name: glue
+on:
+  pull_request:
+    paths: ["glue/**", ".github/workflows/glue.yml", ".github/workflows/_glue-module.yml"]
+  push:
+    branches: [main]
+    paths: ["glue/**", ".github/workflows/glue.yml", ".github/workflows/_glue-module.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: glue-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  module:
+    uses: ./.github/workflows/_glue-module.yml
+    with: { path: glue }
