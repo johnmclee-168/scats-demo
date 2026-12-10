@@ -31,7 +31,7 @@ __pycache__/
 .pytest_cache/
 
 # Test reports
-e2e/reports/
+**/reports/
 test-results/
 playwright-report/
 
