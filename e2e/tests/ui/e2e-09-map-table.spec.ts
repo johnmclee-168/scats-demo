@@ -31,3 +31,34 @@ test('E2E-09 map and table show the same sites with text statuses', async ({ pag
   await expect(page.getByRole('list', { name: /Legend/ }).getByText('Fallback plans: region link lost')).toBeVisible();
   await expect(page.getByText(/not affiliated with, endorsed by or connected to Transport for NSW/)).toBeVisible();
 });
+
+test('E2E-09 a link-lost site is shown as FLEXILINK text in the table and announced', async ({ page }) => {
+  test.setTimeout(150_000);
+  const { createNetwork, randomOrigin } = await import('../../src/fixtures/network.js');
+  const { heartbeat } = await import('../../src/fixtures/events.js');
+  const { publish, disconnectKafka } = await import('../../src/clients/kafka.js');
+  const { newRunId } = await import('../../src/support/ids.js');
+  const { eventually } = await import('../../src/support/eventually.js');
+  const net = await createNetwork(newRunId(), [randomOrigin()]);
+  const site = net.sites[0]!.siteId;
+  try {
+    await publish('Heartbeat', [heartbeat(site, net.regionId, 1)]);
+    await signIn(page, 'viewer');
+    await page.getByLabel('Region').selectOption(net.regionId);
+    await page.getByRole('tab', { name: 'Table' }).click();
+    await expect(page.locator(`tr[data-site-id="${site}"] td[data-mode]`)).toContainText('MASTERLINK');
+
+    await eventually(() => request<{ mode: string }>('GET', `${config.siteApiUrl()}/v1/sites/${site}/status`), {
+      until: (r) => r.body.mode === 'FLEXILINK',
+      timeoutMs: 75_000,
+      intervalMs: 2_000,
+      description: 'FLEXILINK after heartbeats stop',
+    });
+    // The UI polls every 10 s: the row shows the mode as text, and the alert is announced.
+    await expect(page.locator(`tr[data-site-id="${site}"] td[data-mode]`)).toContainText('FLEXILINK', { timeout: 20_000 });
+    await expect(page.getByRole('status')).toContainText(`LINK_LOST at ${site}`, { timeout: 20_000 });
+  } finally {
+    await net.cleanup();
+    await disconnectKafka();
+  }
+});
