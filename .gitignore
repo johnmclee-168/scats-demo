@@ -40,3 +40,6 @@ playwright-report/
 .vscode/
 *.iml
 .DS_Store
+
+# Glue bundle
+glue/dist/

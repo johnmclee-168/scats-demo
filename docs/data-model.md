@@ -188,13 +188,14 @@ Consumer groups: `status-processor`, `bridge`. A version suffix (`.v1`) on a top
 
 | Table | Grain | Key columns | Measures |
 | --- | --- | --- | --- |
+| `detector_minute` | detector × minute | `detector_id`, `interval_start` | `volume`, `occupancy_pct`, `event_id`. Every new minute is MERGEd here first, so replays and late events are idempotent |
 | `detector_interval` | detector × 15-min interval | `detector_id`, `interval_start` | `volume`, `occupancy_pct`, `quality_flag`, `source` (`stream` or `file`) |
 | `site_hourly` | site × hour | `site_id`, `hour_start` | `volume`, `mean_ds`, `congestion_index` |
 | `controller_event` | event | `event_id` | `site_id`, `event_time`, `type`, `mode_before`, `mode_after` |
 | `dq_result` | rule × run | `run_id`, `rule` | `passed`, `rows_checked`, `rows_failed` |
 | `reconciliation` | site × day | `site_id`, `date` | `stream_volume`, `file_volume`, `difference`, `status` |
 
-The Glue job writes with **`MERGE INTO`** on the key columns, so replays and late data update rows instead of duplicating them.
+The Glue job writes with **`MERGE INTO`** on the key columns, so replays and late data update rows instead of duplicating them. Because job bookmarks only read *new* raw objects, the job never builds a 15-minute bucket from one batch: it merges the batch's minutes into `detector_minute`, then recomputes `detector_interval` and `site_hourly` for every affected detector-day from the full minute table.
 
 ### Data-quality rules (Glue Data Quality)
 1. **Completeness:** one daily file per region per day.
