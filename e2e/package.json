@@ -15,7 +15,8 @@
     "test:demo": "E2E_TARGET=demo vitest run tests/demo tests/local && E2E_TARGET=demo playwright test",
     "test:e2e": "npm run test:local && npm run test:ui",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:perf": "E2E_PERF=1 vitest run tests/perf"
   },
   "devDependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1188.0",
