@@ -40,7 +40,6 @@ testing {
         register<JvmTestSuite>("integrationTest") {
             useJUnitJupiter(junitVersion)
             dependencies {
-                implementation(project())
                 implementation("org.assertj:assertj-core:3.27.3")
             }
             targets.all {
@@ -49,6 +48,15 @@ testing {
         }
     }
 }
+
+// The integration suite sees main classes and main dependencies directly (works even when the
+// plain jar is disabled for Spring Boot services).
+sourceSets.named("integrationTest") {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+configurations.named("integrationTestImplementation") { extendsFrom(configurations.implementation.get()) }
+configurations.named("integrationTestRuntimeOnly") { extendsFrom(configurations.runtimeOnly.get()) }
 
 tasks.withType<Test>().configureEach {
     // Colima / Docker Desktop socket for Testcontainers when DOCKER_HOST is set by scripts/dev-env.
