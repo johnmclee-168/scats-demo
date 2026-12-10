@@ -418,6 +418,10 @@ STAGE:
   - an Ansible playbook that configures the region gateway, as an alternative to cloud-init.
 
 # Decisions
+- 2026-12-11 (deploy-demo): **Terraform is applied only from the operator's machine** by `scripts/demo-up` after one explicit approval; CI never applies (a CI role able to create IAM would be the most powerful credential). `deploy-demo.yml` deploys code (images, gateway containers, Glue bundle, web) through the same `scripts/ci/*.sh` that `demo-up` uses, then runs the demo suite.
+- 2026-12-11 (deploy-demo): CloudFront → ALB is HTTP (no custom domain for an ALB certificate), restricted to the CloudFront origin-facing prefix list plus a secret header; documented in the threat model. APIs run under `server.servlet.context-path=/api` in AWS.
+- 2026-12-11 (deploy-demo): Cognito uses the classic hosted UI (managed login v1); e2e API tests obtain real tokens through a scripted code + PKCE flow, Playwright signs in through the hosted UI; passwords live in SSM SecureString. In AWS, site-api runs the ArcGIS stub as a sidecar (no licensed public boundary service yet).
+- 2026-12-11 (deploy-demo): deploy roles are scoped by action per module (ECS may only pass `scats-demo-demo-*` roles); resource-level scoping is a follow-up. The Glue job runs the bundle in `glue/current/` (history kept under `glue/<sha>/`).
 - 2026-12-10 (harden): observability is **Micrometer metrics** (Prometheus locally, CloudWatch for a short allow-list in AWS) plus AWS-native metrics; OpenTelemetry tracing is deferred (cost and scope), recorded as a known gap. Added `scats.status.heartbeat.age.max`.
 - 2026-12-10 (harden): CI adds CodeQL (Java, TS, Python) and dependency review (fails on high severity); a schema-compatibility unit test enforces BACKWARD evolution; NFR-02 measured locally with `npm run test:perf` (p95 14.9 ms at 10 users).
 - 2026-12-10 (cloud-data): the Glue job keeps a **`detector_minute`** Iceberg table: each run MERGEs its new minutes there and recomputes 15-minute intervals and site-hourly rows for every affected detector-day from the full minute table (bookmarks only see new objects, so building buckets from one batch would overwrite totals). All business rules are pure, tested functions in `glue/scats_glue`; `jobs/curate.py` only orchestrates. Iceberg tables are created by the job (`CREATE TABLE IF NOT EXISTS`), Terraform creates the database.
@@ -451,5 +455,5 @@ STAGE:
 - 2026-12-10: every module has unit tests separate from integration tests, runnable locally on their own, with coverage gates. CI/CD is per module on GitHub Actions (reusable workflows, path filters, independent deploy jobs, Terraform state split per component). `deploy-demo.yml` only orchestrates them.
 
 # Current state
-- `spec` … `cloud-data` done on stacked branches (`feature/spec` → … → `feature/cloud-data`). Nothing has been applied to AWS. `harden` done on `feature/harden`. Next: `deploy-demo`.
+- All STAGEs implemented on stacked branches `feature/spec` → `setup` → `site-api` → `map-ui` → `kafka-status` → `cloud-data` → `harden` → `deploy-demo`. **Nothing has been applied to AWS yet**: the next step is the user's approval to run `scripts/demo-up` (needs the AWS CLI and an SSO profile), then the `cloud`/`demo` suites and the spend log.
 - Local dev: `scripts/dev-env` (creates `.env`), `eval "$(scripts/dev-env --exports)"` (JAVA_HOME, DOCKER_HOST for Colima), `./gradlew build`, `docker compose up -d --build`, `scripts/e2e-local`.

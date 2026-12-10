@@ -2,7 +2,7 @@
 
 > John Lee SCATS Demo is a personal learning project using synthetic data. It is not affiliated with, endorsed by or connected to Transport for NSW. SCATS is a product of Transport for NSW.
 
-**Status: draft written in STAGE `spec`.** It's completed in STAGE `deploy-demo` with the real resources, the measured cost and the spend log. The decisions behind it are in [ADR-009](adr/ADR-009-aws-demo-hosting.md).
+**Status: implemented in STAGE `deploy-demo` (Terraform + scripts + workflows), not yet applied.** The measured cost and the spend log are filled in after the first `scripts/demo-up`. The decisions behind it are in [ADR-009](adr/ADR-009-aws-demo-hosting.md).
 
 ## 1. Target architecture (AWS `demo`, `ap-southeast-2`)
 
@@ -79,12 +79,32 @@ The figures below are **approximate** list prices for Sydney, used for planning 
 
 ## 4. Lifecycle
 
+### Prerequisites (once)
+1. AWS CLI v2, Terraform ≥ 1.10, Docker, Node.js 20+, JDK 21 (`brew install awscli terraform`).
+2. An AWS SSO profile for a sandbox account in `ap-southeast-2` (`aws sso login --profile <name>`; `export AWS_PROFILE=<name>`).
+3. `infra/envs/demo/demo.env` (git-ignored):
+   ```bash
+   OWNER=your-name
+   ALERT_EMAILS=you@example.com
+   GITHUB_REPOSITORY=your-user/scats-demo
+   ```
+4. For CI deploys: GitHub environment `demo` with required reviewers, and repository variables `DEMO_ENABLED`, `AWS_ROLE_ECR`, `AWS_ROLE_ECS`, `AWS_ROLE_GATEWAY`, `AWS_ROLE_WEB`, `AWS_ROLE_GLUE`, `AWS_ROLE_E2E` (role ARNs from the `cicd` component output).
+
+### Scripts
+
 | Script | Does | Notes |
 | --- | --- | --- |
-| `scripts/demo-up` | Checks the identity and Region → shows the cost estimate and remaining credit → **asks for approval** → applies Terraform per component → pushes images (git SHA) → deploys the services → uploads the web build → seeds the sites → starts the gateway → runs `test:demo` → prints the URL | Idempotent |
-| `scripts/demo-down` | Stops the gateway → destroys compute, streams, RDS (optional final snapshot), ALB, CloudFront → keeps the state bucket, ECR and optionally the lake data → **lists any resource still tagged `project=scats-demo`** with its likely cost | Idempotent |
+| `scripts/demo-up` | Shows identity, Region and cost estimate, asks for **one explicit "yes"**, then: bootstrap (state bucket + budgets, first time only) → `cicd` → push arm64 images tagged with the git SHA → `network` → `auth` → `lake` → `stream` → `glue` (+ bundle) → `athena` → `apps` → `gateway` → `web` (+ build and `config.json`) → `observability` → waits for the API services → prints the URL and the e2e exports | Idempotent; re-run to update |
+| `scripts/demo-down` | Asks for "yes", then destroys `observability` → `web` → `gateway` → `apps` → `athena` → `glue` → `stream` → `lake` (unless `KEEP_LAKE=1`) → `auth` → `network`, and **lists every resource still tagged `project=scats-demo`** | Keeps the state bucket, budgets and `cicd` (ECR images, OIDC roles) |
+| `scripts/ci/*.sh` | Per-module deploys used by both `demo-up` and CI: `push-image`, `deploy-ecs` (new revision → steady state → readiness → **rollback**), `deploy-gateway` (SSM → `up.sh` → readiness → **rollback**), `deploy-web`, `deploy-glue` | One implementation for local and CI |
 
-Order of Terraform components: `network` → `auth` → `lake` → `stream` → `glue` → `athena` → `apps` (RDS, ECS, ALB) → `gateway` → `web` → `observability`. Destroy runs in reverse.
+### CI/CD
+- Each module's workflow (on `main`, when `DEMO_ENABLED=true`, after approval in the `demo` environment) pushes its image and deploys **only that module**.
+- `deploy-demo.yml` (manual) deploys every module at one commit, then runs `e2e-cloud.yml` with the `demo` suite.
+- **Terraform is applied from the operator's machine by `demo-up`, not from CI**: a CI role able to create IAM roles would be the most powerful credential in the project; CI runs `fmt`, `validate` and `terraform test` only.
+
+### Request path in AWS
+Browser → CloudFront (HTTPS) → `/api/*` → ALB (CloudFront prefix list **and** `X-Origin-Verify` header, else 403) → ECS task (`server.servlet.context-path=/api`) → RDS / Athena. The CloudFront → ALB hop is HTTP because the demo has no custom domain for an ALB certificate; the data is synthetic and the hop is restricted to CloudFront's origin-facing ranges (residual risk in docs/threat-model.md).
 
 ## 5. High-availability version (described, not built)
 

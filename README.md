@@ -14,7 +14,7 @@ Project rules for contributors and coding agents are in [CLAUDE.md](CLAUDE.md).
 | [Architecture](docs/architecture.md) | Context and container diagrams, key flows, cross-cutting concerns |
 | [Data model](docs/data-model.md) | PostgreSQL + PostGIS schema, Avro events, Kafka topics, lake zones, Iceberg tables, DQ rules, query templates |
 | [Test plan](docs/test-plan.md) | Test pyramid, per-module unit tests, E2E-01..E2E-18, traceability |
-| [Deployment (draft)](docs/deployment.md) | AWS demo architecture, sizes, cost estimate, lifecycle, spend log |
+| [Deployment](docs/deployment.md) · [Demo script](docs/demo-script.md) | AWS demo architecture, cost, demo-up/down, CI/CD, 10-minute walkthrough |
 | [Threat model](docs/threat-model.md) · [Runbook](docs/runbook.md) · [Data sources](docs/data-sources.md) | Security review, operations, licences |
 | [ADRs](docs/adr/) | 001 Kafka + Kinesis · 002 PostgreSQL + PostGIS · 003 Iceberg · 008 Idempotent consumers · 009 AWS demo hosting |
 
@@ -54,4 +54,4 @@ git config core.hooksPath .githooks  # commit message rule (feature|chore|hotfix
 | kafka-status | Done: simulator (deterministic traffic, chaos controls, daily files), Kafka Streams status processor (aggregates, DS, faulty detectors, link loss, DLQ), idempotent JDBC sink; unit + TopologyTestDriver + Testcontainers tests; E2E-03, 04, 05 and the E2E-09 link-loss check pass; live drill on R02 verified; Grafana consumer-lag dashboard |
 | cloud-data | Done (local verification): bridge (at-least-once, Kafka Testcontainers test), Insights API (Athena + local engine), Glue curation (pure transforms, 99% coverage) with minute-table MERGE, Glue Schema Registry serde, Terraform (lake, stream, glue, athena, guardrails, bootstrap; `terraform test` passes). Cloud suite E2E-11..15 written and typechecked, **not run: no AWS apply yet** |
 | harden | Done: CodeQL + dependency review, workflow audit (pins, concurrency, least privilege), schema-compatibility check, heartbeat-age metric, NFR-02 p95 14.9 ms locally, threat model (STRIDE + Essential Eight), runbook, post-incident note from the link-loss drill, data sources |
-| deploy-demo | Not started |
+| deploy-demo | Implemented, **not applied**: Terraform for network, cicd, auth, apps, gateway, web, observability (all `terraform test` pass); `scripts/demo-up` / `demo-down`; per-module deploy scripts with rollback; deploy and e2e-cloud workflows; Cognito-backed demo suite (E2E-17, E2E-18). Waiting for approval to create AWS resources |
