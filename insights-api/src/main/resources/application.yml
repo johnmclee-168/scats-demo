@@ -5,6 +5,9 @@ spring:
   application:
     name: insights-api
 management:
+  metrics:
+    tags:
+      application: ${spring.application.name}
   endpoints:
     web:
       exposure:

@@ -1,0 +1,8 @@
+# Local Prometheus for the observability profile: scrapes the Java services' actuator endpoints.
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: scats-demo
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["status-processor:8084", "site-api:8081", "insights-api:8082", "simulator:8083"]
