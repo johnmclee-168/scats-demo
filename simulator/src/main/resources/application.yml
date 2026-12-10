@@ -1,0 +1,15 @@
+# simulator configuration. Values come from environment variables; defaults suit the local Docker Compose stack.
+server:
+  port: ${SERVER_PORT:8083}
+spring:
+  application:
+    name: simulator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true

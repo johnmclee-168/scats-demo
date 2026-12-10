@@ -1,0 +1,15 @@
+# status-processor configuration. Values come from environment variables; defaults suit the local Docker Compose stack.
+server:
+  port: ${SERVER_PORT:8084}
+spring:
+  application:
+    name: status-processor
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
