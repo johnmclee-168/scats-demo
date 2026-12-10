@@ -6,11 +6,22 @@ A small signal-data platform modelled on the public SCATS Evolution material. A 
 
 Project rules for contributors and coding agents are in [CLAUDE.md](CLAUDE.md).
 
+## Documents
+
+| Document | Contents |
+| --- | --- |
+| [Requirements](docs/requirements.md) | Users, FR-01..FR-15, NFR-01..NFR-12, out of scope |
+| [Architecture](docs/architecture.md) | Context and container diagrams, key flows, cross-cutting concerns |
+| [Data model](docs/data-model.md) | PostgreSQL + PostGIS schema, Avro events, Kafka topics, lake zones, Iceberg tables, DQ rules, query templates |
+| [Test plan](docs/test-plan.md) | Test pyramid, per-module unit tests, E2E-01..E2E-18, traceability |
+| [Deployment (draft)](docs/deployment.md) | AWS demo architecture, sizes, cost estimate, lifecycle, spend log |
+| [ADRs](docs/adr/) | 001 Kafka + Kinesis · 002 PostgreSQL + PostGIS · 003 Iceberg · 008 Idempotent consumers · 009 AWS demo hosting |
+
 ## Status
 
 | STAGE | Status |
 | --- | --- |
-| spec | Not started |
+| spec | Done: documents written, awaiting review |
 | setup | Not started |
 | site-api | Not started |
 | map-ui | Not started |
