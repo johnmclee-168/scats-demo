@@ -132,6 +132,7 @@ class TrafficProcessorTest {
     heartbeat("R02-S001", 1);
     driver.advanceWallClockTime(Duration.ofSeconds(25));
     assertThat(sink.calls).isEmpty();
+    assertThat(TrafficProcessor.MAX_HEARTBEAT_AGE_MS.get()).isBetween(20_000L, 25_000L);
     driver.advanceWallClockTime(Duration.ofSeconds(10));
     assertThat(sink.calls).containsExactly("lost R02-S001 R02");
     driver.advanceWallClockTime(Duration.ofSeconds(30));

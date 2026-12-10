@@ -4,6 +4,7 @@ import dev.johnlee.scatsdemo.events.TrafficEventSerdes;
 import dev.johnlee.scatsdemo.statusprocessor.adapter.DlqDeserializationHandler;
 import dev.johnlee.scatsdemo.statusprocessor.app.StatusSink;
 import dev.johnlee.scatsdemo.statusprocessor.app.TopologyFactory;
+import dev.johnlee.scatsdemo.statusprocessor.app.TrafficProcessor;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.kafka.KafkaStreamsMetrics;
 import java.time.Duration;
@@ -59,6 +60,13 @@ public class StreamsConfiguration {
                 TrafficEventSerdes.forMode(serdeMode, region, schemaRegistry)),
             p);
     new KafkaStreamsMetrics(streams).bindTo(registry);
+    io.micrometer.core.instrument.Gauge.builder(
+            "scats.status.heartbeat.age.max",
+            TrafficProcessor.MAX_HEARTBEAT_AGE_MS,
+            v -> v.get() / 1000.0)
+        .baseUnit("seconds")
+        .description("Oldest heartbeat among sites whose link is up")
+        .register(registry);
     return streams;
   }
 

@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import org.apache.kafka.streams.KeyValue;
 import org.apache.kafka.streams.processor.PunctuationType;
 import org.apache.kafka.streams.processor.api.Processor;
@@ -41,6 +42,9 @@ public class TrafficProcessor implements Processor<String, TrafficEvent, Void, V
   public static final String HEALTH = "detector-health";
   public static final List<String> STORES =
       List.of(HEARTBEATS, SITE_REGION, LINK_LOST, GREEN, HEALTH);
+
+  /** Oldest heartbeat age (ms) among sites whose link is up; exported as a gauge. */
+  public static final AtomicLong MAX_HEARTBEAT_AGE_MS = new AtomicLong();
 
   private final StatusSink sink;
   private final Duration threshold;
@@ -121,15 +125,20 @@ public class TrafficProcessor implements Processor<String, TrafficEvent, Void, V
   /** Punctuator: sites silent for longer than the threshold become link-lost (once). */
   void checkLinks(long nowMs) {
     List<KeyValue<String, Long>> lost = new ArrayList<>();
+    long maxAge = 0;
     try (KeyValueIterator<String, Long> it = heartbeats.all()) {
       while (it.hasNext()) {
         KeyValue<String, Long> kv = it.next();
-        if (Intervals.linkLost(kv.value, nowMs, threshold.toMillis())
-            && linkLost.get(kv.key) == null) {
+        boolean alreadyLost = linkLost.get(kv.key) != null;
+        if (!alreadyLost) {
+          maxAge = Math.max(maxAge, nowMs - kv.value);
+        }
+        if (!alreadyLost && Intervals.linkLost(kv.value, nowMs, threshold.toMillis())) {
           lost.add(kv);
         }
       }
     }
+    MAX_HEARTBEAT_AGE_MS.set(maxAge);
     for (KeyValue<String, Long> kv : lost) {
       String region = siteRegion.get(kv.key);
       if (sink.linkLost(kv.key, region, Instant.ofEpochMilli(nowMs))) {
