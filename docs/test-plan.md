@@ -39,7 +39,7 @@ Every domain rule in `CLAUDE.md` has at least one unit test named after it, and 
 | E2E-03 | local | `DetectorCount` events → the 1-minute aggregate appears via `GET /detectors/{id}/counts` within 60 s | FR-03, NFR-01 |
 | E2E-04 | local | **Link-loss drill:** heartbeats stop → `FLEXILINK` and alerts open; resume → `MASTERLINK`, alerts closed with a duration | FR-02, FR-12, NFR-12 |
 | E2E-05 | local | Duplicate `eventId` and an out-of-order older `eventTime` → counts unchanged, status not overwritten | NFR-04 |
-| E2E-06 | local | Same `Idempotency-Key` twice → one note and one audit record; stale `If-Match` → 409 | FR-11, NFR-04, NFR-05 |
+| E2E-06 | local | Same `Idempotency-Key` twice → one note and one audit record; stale `If-Match` → 412 (missing → 428) | FR-11, NFR-04, NFR-05 |
 | E2E-07 | local | ArcGIS stub down → site saved with `lga = null`, then filled when the stub recovers | FR-05, NFR-12 |
 | E2E-08 | local | Invalid input → RFC 9457 problem details; unknown site → 404 | FR-04 |
 | E2E-09 | ui | Map and table show the same sites and statuses; link-loss shown as text, not colour alone | FR-06, NFR-06 |

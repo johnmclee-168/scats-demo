@@ -45,7 +45,7 @@ git config core.hooksPath .githooks  # commit message rule (feature|chore|hotfix
 | --- | --- |
 | spec | Done: documents written, awaiting review |
 | setup | Done: Gradle build, events library, Docker Compose stack, Keycloak, e2e skeleton (E2E-00 smoke passes), per-module CI |
-| site-api | Not started |
+| site-api | Done: Flyway schema + seed (120 sites, 720 detectors), PostGIS bbox/KNN, keyset paging, counts window function, idempotent notes, If-Match locking, ArcGIS enrichment with retry, OpenAPI contract test; 49 unit (100% lines) + 8 integration tests; E2E-01, 02, 06, 07, 08 pass |
 | map-ui | Not started |
 | kafka-status | Not started |
 | cloud-data | Not started |

@@ -181,7 +181,7 @@ scats-demo/
 | E2E-03 | local | Produce `DetectorCount` events to Kafka → within 60 s, `GET /detectors/{id}/counts` shows the 1-minute aggregate with the expected volume | Kafka → status processor → PostgreSQL → API |
 | E2E-04 | local | **Link-loss drill:** stop a region's `Heartbeat`s → sites become `FLEXILINK` and alerts open; resume → `MASTERLINK` and alerts close with a duration | Mission-critical fallback and recovery |
 | E2E-05 | local | Send the same `eventId` twice, and send an older `eventTime` after a newer one → counts unchanged and status not overwritten | Idempotent consumers; late-event guard |
-| E2E-06 | local | `POST /sites/{id}/notes` twice with the same `Idempotency-Key` → one note, one audit record; a stale `If-Match` version → 409 | Safe writes, optimistic locking |
+| E2E-06 | local | `POST /sites/{id}/notes` twice with the same `Idempotency-Key` → one note, one audit record; a stale `If-Match` version → 412 (missing `If-Match` → 428) | Safe writes, optimistic locking |
 | E2E-07 | local | ArcGIS stub returns 500 → site created with `lga = null`, later filled when the stub recovers; stub healthy → LGA set | Dependency failure never blocks writes |
 | E2E-08 | local | Invalid input → RFC 9457 problem details with field errors; unknown site → 404 | API contract |
 | E2E-09 | ui | Map loads sites; switching to the table view shows the same sites and statuses; the link-loss state appears as text, not colour alone | UI matches the data; accessibility rule |
@@ -418,6 +418,10 @@ STAGE:
   - an Ansible playbook that configures the region gateway, as an alternative to cloud-init.
 
 # Decisions
+- 2026-12-10 (site-api): data access uses **Spring JDBC (`JdbcClient`) with native SQL everywhere**, not JPA: every query is spatial, analytic or a guarded upsert, so JPA adds mapping without value. Optimistic locking is a versioned `UPDATE ... WHERE version = :v`.
+- 2026-12-10 (site-api): a stale `If-Match` returns **412 Precondition Failed** and a missing one **428 Precondition Required** (HTTP semantics), instead of the 409 written earlier; E2E-06 and the test plan were updated. Idempotency-Key reuse with a different body returns 409.
+- 2026-12-10 (site-api): added an `audit_log` table (written in the same transaction as each user write) and `samples`, `green_ratio`, `last_heartbeat_at` columns used by the status processor.
+- 2026-12-10 (site-api): writes are authorised by role (admin for sites/regions; operator + scope `notes:write` for notes); reads by scope `sites:read`. Roles are expanded by the hierarchy admin > operator > viewer, so Cognito groups behave like Keycloak composite roles.
 - 2026-12-10 (setup): toolchain pinned to **Java 21 + Spring Boot 3.5.16 + Gradle 8.14.8 wrapper** (Kafka clients 3.9, Testcontainers 1.21), not the newer Boot 4 / Gradle 9 installed by Homebrew, to stay on a line the project knows well. Local Docker runtime is **Colima** (`colima start --vm-type vz --vz-rosetta`); PostGIS runs as amd64 under Rosetta.
 - 2026-12-10 (setup): added a shared **`events`** library module (event records, local Avro codec, Kafka serde, deterministic seeded IDs). Local wire format = `0x00` + 4-byte schema version + Avro body. `CycleReport` carries `cycleSeconds` + `greenRatio` instead of per-phase maps (simpler; DS is estimated by the status processor).
 - 2026-12-10 (setup): the unit coverage gate excludes `**/adapter/**`, `**/config/**` and `*Application` classes; adapters are covered by `integrationTest` (Testcontainers).
@@ -432,5 +436,5 @@ STAGE:
 - 2026-12-10: every module has unit tests separate from integration tests, runnable locally on their own, with coverage gates. CI/CD is per module on GitHub Actions (reusable workflows, path filters, independent deploy jobs, Terraform state split per component). `deploy-demo.yml` only orchestrates them.
 
 # Current state
-- `spec` done on `feature/spec`; `setup` done on `feature/setup` (stacked). Next: `site-api`.
+- `spec`, `setup`, `site-api` done on stacked branches `feature/spec` → `feature/setup` → `feature/site-api`. Next: `map-ui`.
 - Local dev: `scripts/dev-env` (creates `.env`), `eval "$(scripts/dev-env --exports)"` (JAVA_HOME, DOCKER_HOST for Colima), `./gradlew build`, `docker compose up -d --build`, `scripts/e2e-local`.

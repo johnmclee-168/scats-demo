@@ -73,6 +73,7 @@ Indexes: GiST on `geom`; B-tree on `region_id`; partial index on `lga_checked_at
 | `occupancy_pct` | numeric(5,2) | 0–100 |
 | `ds` | numeric(5,3) | nullable; strategic detectors only |
 | `quality_flag` | text | `OK`, `STUCK`, `DEAD` or `SUSPECT` |
+| `samples` | int | number of 1-minute samples merged into a 15-minute row |
 
 - PK `(detector_id, interval_seconds, interval_start)`.
 - **Range-partitioned by day** on `interval_start`. Partitions older than 48 h are **dropped** (no bulk `DELETE`).
@@ -85,7 +86,9 @@ Indexes: GiST on `geom`; B-tree on `region_id`; partial index on `lga_checked_at
 | `mode` | text | `MASTERLINK`, `FLEXILINK`, `ISOLATED` or `FLASH` |
 | `mode_since` | timestamptz | not null |
 | `last_event_time` | timestamptz | not null; **the upsert guard**: an update applies only if the incoming `eventTime` > `last_event_time` |
+| `last_heartbeat_at` | timestamptz | nullable; latest heartbeat seen for the site |
 | `faulty_detectors` | int | not null; default 0 |
+| `green_ratio` | numeric(4,3) | nullable; latest green ratio from `CycleReport`, used for the DS estimate |
 | `version` | bigint | not null |
 
 ### alert
@@ -111,6 +114,16 @@ Indexes: GiST on `geom`; B-tree on `region_id`; partial index on `lga_checked_at
 | `text` | text | 1–2,000 characters |
 | `created_at` | timestamptz | not null |
 
+### audit_log
+| Column | Type | Constraints / notes |
+| --- | --- | --- |
+| `audit_id` | bigserial | PK |
+| `actor_sub` | text | token subject of the user |
+| `action` | text | `site.create`, `site.rename`, `site.delete`, `region.create`, `region.delete`, `note.create` |
+| `target` | text | for example `site:R01-S001` |
+| `detail` | jsonb | action-specific detail (for example the `noteId`) |
+| `at` | timestamptz | written in the same transaction as the change |
+
 ### processed_event (consumer deduplication)
 | Column | Type | Constraints / notes |
 | --- | --- | --- |
@@ -118,12 +131,16 @@ Indexes: GiST on `geom`; B-tree on `region_id`; partial index on `lga_checked_at
 | `processed_at` | timestamptz | not null; rows older than 7 days are purged |
 
 ### Query performance notes
-Filled in during STAGE `site-api` with `EXPLAIN (ANALYZE, BUFFERS)` output, before and after indexing, for:
-1. sites in a bounding box (`ST_MakeEnvelope` + `&&` on the GiST index);
-2. nearest sites (KNN `<->` ordering);
-3. detector counts for the last 2 h with a rolling 15-minute average (window function, partition pruning);
-4. open alerts (partial index);
-5. keyset vs offset pagination on `/v1/sites`.
+
+Captured in STAGE `site-api` on the local stack (PostgreSQL 16 + PostGIS 3.5, 120 seeded sites) with `EXPLAIN (ANALYZE, BUFFERS)` after `ANALYZE`.
+
+| Query | Plan | Note |
+| --- | --- | --- |
+| Sites in a bounding box (`geom && ST_MakeEnvelope(...)`) | **Seq Scan** on `site`, 40 rows, 4 shared buffers, ~3 ms | At 120 rows the whole table fits in 4 pages, so the planner correctly prefers a sequential scan over the GiST index. With thousands of sites the same predicate switches to a Bitmap Index Scan on `site_geom_gist`. The query is written so the index *can* be used (`&&` with a constant envelope, no function on `geom`). |
+| Nearest sites (`ORDER BY geom <-> point LIMIT 5`) | **Index Scan using `site_geom_gist`**, `Order By: geom <-> ...` | KNN ordering is answered from the GiST index; no sort of the whole table. |
+| Recent counts for a detector (last 2 h) | `Append` with **`Subplans Removed: 4`** | Run-time partition pruning: only today's daily partition is scanned. Old partitions are dropped by `maintain_detector_count_partitions()` instead of `DELETE`. |
+| Open alerts for a site | **Index Scan using `alert_one_open_uq`** | The partial unique index (`WHERE closed_at IS NULL`) both enforces one open alert per type and serves the open-alert lookup. |
+| Site list pagination | Keyset: `site_id > :after ORDER BY site_id LIMIT n+1` on the primary key | No `OFFSET` scan; page cost stays constant as the cursor advances. |
 
 ## 3. Events (Avro, `schemas/avro/`)
 
