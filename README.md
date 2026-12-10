@@ -22,6 +22,10 @@ Project rules for contributors and coding agents are in [CLAUDE.md](CLAUDE.md).
 
 Prerequisites: JDK 21, Docker (Colima or Docker Desktop), Node.js 20+.
 
+Quickest path: `./demo_local.sh` (build + start + URLs), `./demo_local.sh tour` (guided walkthrough with the link-loss drill), `./demo_local.sh down`.
+
+While it runs, `./demo_signal_injection.sh [seconds] [region|all]` makes FLEXILINK, ISOLATED and FLASH appear for a set period (controller mode-change events through Kafka), then restores MASTERLINK; `LINK_LOSS=R01` also drops a region's link. Sites sit on real signalised intersections (OpenStreetMap, ODbL); all traffic is synthetic.
+
 ```bash
 scripts/dev-env                      # creates .env with random local passwords (git-ignored)
 eval "$(scripts/dev-env --exports)"  # JAVA_HOME / DOCKER_HOST for Colima, if present
