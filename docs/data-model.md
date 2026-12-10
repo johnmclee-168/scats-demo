@@ -71,8 +71,8 @@ Indexes: GiST on `geom`; B-tree on `region_id`; partial index on `lga_checked_at
 | `interval_seconds` | int | 60 or 900; part of PK |
 | `volume` | int | ≥ 0 |
 | `occupancy_pct` | numeric(5,2) | 0–100 |
-| `ds` | numeric(5,3) | nullable; strategic detectors only |
-| `quality_flag` | text | `OK`, `STUCK`, `DEAD` or `SUSPECT` |
+| `ds` | numeric(5,3) | nullable; strategic detectors only. Estimate = occupancy fraction ÷ the site's last green ratio (default 0.5), capped at 1.5 (a simplification for synthetic data) |
+| `quality_flag` | text | `OK`, `STUCK` (10 identical non-zero occupancy readings) or `DEAD` (10 zero readings); `SUSPECT` reserved |
 | `samples` | int | number of 1-minute samples merged into a 15-minute row |
 
 - PK `(detector_id, interval_seconds, interval_start)`.

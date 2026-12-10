@@ -27,6 +27,7 @@ eval "$(scripts/dev-env --exports)"  # JAVA_HOME / DOCKER_HOST for Colima, if pr
 ./gradlew build                      # unit + integration tests, coverage gates
 docker compose up -d --build         # local stack (after ./gradlew bootJar)
 scripts/e2e-local                    # end-to-end suites against a fresh stack
+scripts/drill-link-loss R02 60       # live drill: take region R02 offline for 60 s
 git config core.hooksPath .githooks  # commit message rule (feature|chore|hotfix|fix)
 ```
 
@@ -39,6 +40,7 @@ git config core.hooksPath .githooks  # commit message rule (feature|chore|hotfix
 | status-processor | http://localhost:8084 |
 | Keycloak (local OIDC) | http://localhost:8180 |
 | ArcGIS stub | http://localhost:8090 |
+| Grafana (`--profile observability`) | http://localhost:3000 |
 
 ## Status
 
@@ -48,7 +50,7 @@ git config core.hooksPath .githooks  # commit message rule (feature|chore|hotfix
 | setup | Done: Gradle build, events library, Docker Compose stack, Keycloak, e2e skeleton (E2E-00 smoke passes), per-module CI |
 | site-api | Done: Flyway schema + seed (120 sites, 720 detectors), PostGIS bbox/KNN, keyset paging, counts window function, idempotent notes, If-Match locking, ArcGIS enrichment with retry, OpenAPI contract test; 49 unit (100% lines) + 8 integration tests; E2E-01, 02, 06, 07, 08 pass |
 | map-ui | Done: React + ArcGIS Maps SDK map (shape + colour + text per mode, clustering), equivalent accessible table, alerts with live announcements, OIDC PKCE login, runtime config.json, nginx image; 22 unit tests (100% lines); E2E-09 and E2E-10 (WCAG 2.2 AA axe scan, keyboard) pass |
-| kafka-status | Not started |
+| kafka-status | Done: simulator (deterministic traffic, chaos controls, daily files), Kafka Streams status processor (aggregates, DS, faulty detectors, link loss, DLQ), idempotent JDBC sink; unit + TopologyTestDriver + Testcontainers tests; E2E-03, 04, 05 and the E2E-09 link-loss check pass; live drill on R02 verified; Grafana consumer-lag dashboard |
 | cloud-data | Not started |
 | harden | Not started |
 | deploy-demo | Not started |

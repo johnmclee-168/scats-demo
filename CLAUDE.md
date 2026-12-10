@@ -418,6 +418,11 @@ STAGE:
   - an Ansible playbook that configures the region gateway, as an alternative to cloud-init.
 
 # Decisions
+- 2026-12-10 (kafka-status): link loss is detected **per site** (each site heartbeats every 5 s, keyed by siteId); a region is `LINK_LOST` when none of its sites is in MASTERLINK. The next heartbeat restores the site and closes the alert. Threshold 30 s, checked every 5 s by a wall-clock punctuator.
+- 2026-12-10 (kafka-status): DS estimate = occupancy fraction ÷ last green ratio (default 0.5), capped at 1.5, stored for strategic detectors only (a documented simplification). Faulty detectors: STUCK after 10 identical non-zero occupancy readings, DEAD after 10 zero readings; health advances only for non-duplicate events.
+- 2026-12-10 (kafka-status): the simulator uses **name-based UUID event ids** (type + detector/site + interval), so a restarted simulator re-emits the same ids and consumers deduplicate them. Daily files hold **15-minute totals per detector** (about 23k rows per region per day) rather than 1-minute rows.
+- 2026-12-10 (kafka-status): Kafka Streams uses in-memory state stores backed by changelog topics, `exactly_once_v2` inside Kafka, a DLQ deserialisation handler, and a readiness health indicator. The simulator control API (`/control/*`) is internal-only and can require `X-Control-Token`.
+- 2026-12-10 (kafka-status): local observability is an optional Compose profile (`--profile observability`: Prometheus + Grafana with a provisioned consumer-lag dashboard); all services tag metrics with `application`.
 - 2026-12-10 (map-ui): the web UI reads **runtime `/config.json`** (API URLs, OIDC authority/client/scope, optional ArcGIS key and LGA boundary layer URL), so one build is promoted unchanged; locally it is served by an unprivileged nginx container on port 5173 (`docker/web.Dockerfile`). Basemap: OpenStreetMap by default (no key), an ArcGIS basemap when a key is configured. The LGA boundary layer is optional and off locally (the stub has no polygons).
 - 2026-12-10 (map-ui): the map exposes `data-site-count` (number of features in its layer) so E2E-09 can compare map, table and API; no test-only endpoints. The E2E-09 "link-loss shown as text" assertion is added in STAGE kafka-status, when sites can change mode.
 - 2026-12-10 (map-ui): `@testing-library/jest-dom` pinned to 6.x (8.x requires Vitest 5); lockfiles are verified with the npm 10 that CI uses.
@@ -439,5 +444,5 @@ STAGE:
 - 2026-12-10: every module has unit tests separate from integration tests, runnable locally on their own, with coverage gates. CI/CD is per module on GitHub Actions (reusable workflows, path filters, independent deploy jobs, Terraform state split per component). `deploy-demo.yml` only orchestrates them.
 
 # Current state
-- `spec`, `setup`, `site-api`, `map-ui` done on stacked branches `feature/spec` → `feature/setup` → `feature/site-api` → `feature/map-ui`. Next: `kafka-status`.
+- `spec` … `kafka-status` done on stacked branches (`feature/spec` → … → `feature/kafka-status`). Next: `cloud-data`.
 - Local dev: `scripts/dev-env` (creates `.env`), `eval "$(scripts/dev-env --exports)"` (JAVA_HOME, DOCKER_HOST for Colima), `./gradlew build`, `docker compose up -d --build`, `scripts/e2e-local`.
