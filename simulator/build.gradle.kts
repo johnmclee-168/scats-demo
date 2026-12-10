@@ -9,5 +9,7 @@ plugins {
 dependencies {
     implementation(project(":events"))
     implementation("org.springframework.boot:spring-boot-starter-web")
+    implementation(platform("software.amazon.awssdk:bom:2.32.33"))
+    implementation("software.amazon.awssdk:s3")
     "integrationTestImplementation"("org.testcontainers:kafka")
 }

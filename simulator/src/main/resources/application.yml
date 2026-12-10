@@ -5,6 +5,11 @@ spring:
   application:
     name: simulator
 app:
+  aws:
+    region: ${AWS_REGION:ap-southeast-2}
+  serde:
+    mode: ${SERDE_MODE:local}
+    registry: ${GLUE_REGISTRY_NAME:scats-demo}
   simulator:
     enabled: ${SIMULATOR_ENABLED:true}
     seed: ${SIMULATOR_SEED:42}
@@ -13,6 +18,7 @@ app:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
   daily-files:
     dir: ${DAILY_FILE_DIR:build/landing}
+    bucket: ${DAILY_FILE_BUCKET:}
   control:
     token: ${CONTROL_TOKEN:}
 management:

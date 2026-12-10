@@ -1,5 +1,6 @@
 package dev.johnlee.scatsdemo.statusprocessor.config;
 
+import dev.johnlee.scatsdemo.events.TrafficEventSerdes;
 import dev.johnlee.scatsdemo.statusprocessor.adapter.DlqDeserializationHandler;
 import dev.johnlee.scatsdemo.statusprocessor.app.StatusSink;
 import dev.johnlee.scatsdemo.statusprocessor.app.TopologyFactory;
@@ -35,7 +36,10 @@ public class StreamsConfiguration {
       @Value("${app.kafka.replication-factor:1}") int replication,
       @Value("${app.link.threshold:PT30S}") Duration threshold,
       @Value("${app.link.check-interval:PT5S}") Duration checkInterval,
-      @Value("${app.kafka.state-dir:/tmp/kafka-streams}") String stateDir) {
+      @Value("${app.kafka.state-dir:/tmp/kafka-streams}") String stateDir,
+      @Value("${app.serde.mode:local}") String serdeMode,
+      @Value("${app.aws.region:ap-southeast-2}") String region,
+      @Value("${app.serde.registry:scats-demo}") String schemaRegistry) {
     Properties p = new Properties();
     p.put(StreamsConfig.APPLICATION_ID_CONFIG, applicationId);
     p.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrap);
@@ -47,7 +51,13 @@ public class StreamsConfiguration {
         DlqDeserializationHandler.class);
     p.put(StreamsConfig.COMMIT_INTERVAL_MS_CONFIG, 1000);
     KafkaStreams streams =
-        new KafkaStreams(TopologyFactory.build(sink, threshold, checkInterval), p);
+        new KafkaStreams(
+            TopologyFactory.build(
+                sink,
+                threshold,
+                checkInterval,
+                TrafficEventSerdes.forMode(serdeMode, region, schemaRegistry)),
+            p);
     new KafkaStreamsMetrics(streams).bindTo(registry);
     return streams;
   }

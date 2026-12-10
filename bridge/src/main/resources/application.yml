@@ -5,6 +5,9 @@ spring:
   application:
     name: bridge
 app:
+  serde:
+    mode: ${SERDE_MODE:local}
+    registry: ${GLUE_REGISTRY_NAME:scats-demo}
   aws:
     region: ${AWS_REGION:ap-southeast-2}
   kafka:

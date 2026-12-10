@@ -6,7 +6,7 @@ import dev.johnlee.scatsdemo.bridge.app.Forwarder;
 import dev.johnlee.scatsdemo.bridge.app.KinesisPort;
 import dev.johnlee.scatsdemo.events.EventType;
 import dev.johnlee.scatsdemo.events.TrafficEvent;
-import dev.johnlee.scatsdemo.events.TrafficEventSerde;
+import dev.johnlee.scatsdemo.events.TrafficEventSerdes;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.kafka.KafkaClientMetrics;
@@ -47,7 +47,11 @@ public class BridgeConfig {
 
   @Bean
   KafkaConsumer<String, TrafficEvent> bridgeConsumer(
-      @Value("${app.kafka.bootstrap-servers}") String bootstrap, MeterRegistry registry) {
+      @Value("${app.kafka.bootstrap-servers}") String bootstrap,
+      MeterRegistry meters,
+      @Value("${app.serde.mode:local}") String serdeMode,
+      @Value("${app.aws.region:ap-southeast-2}") String region,
+      @Value("${app.serde.registry:scats-demo}") String registry) {
     Map<String, Object> cfg =
         Map.of(
             ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrap,
@@ -58,8 +62,11 @@ public class BridgeConfig {
             ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 2000,
             ConsumerConfig.CLIENT_ID_CONFIG, "scats-demo-bridge");
     KafkaConsumer<String, TrafficEvent> consumer =
-        new KafkaConsumer<>(cfg, new StringDeserializer(), new TrafficEventSerde().deserializer());
-    new KafkaClientMetrics(consumer).bindTo(registry);
+        new KafkaConsumer<>(
+            cfg,
+            new StringDeserializer(),
+            TrafficEventSerdes.forMode(serdeMode, region, registry).deserializer());
+    new KafkaClientMetrics(consumer).bindTo(meters);
     return consumer;
   }
 

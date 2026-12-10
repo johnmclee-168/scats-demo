@@ -1,9 +1,10 @@
 package dev.johnlee.scatsdemo.simulator.config;
 
 import dev.johnlee.scatsdemo.events.TrafficEvent;
-import dev.johnlee.scatsdemo.events.TrafficEventSerde;
+import dev.johnlee.scatsdemo.events.TrafficEventSerdes;
 import dev.johnlee.scatsdemo.simulator.adapter.KafkaEventPublisher;
 import dev.johnlee.scatsdemo.simulator.adapter.LocalDailyFileSink;
+import dev.johnlee.scatsdemo.simulator.adapter.S3DailyFileSink;
 import dev.johnlee.scatsdemo.simulator.app.DailyFileSink;
 import dev.johnlee.scatsdemo.simulator.app.EventPublisher;
 import dev.johnlee.scatsdemo.simulator.app.SimulatorEngine;
@@ -18,6 +19,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
 
 /** Wiring: idempotent Kafka producer (acks=all), daily-file sink, chaos state and the engine. */
 @Configuration
@@ -36,7 +39,10 @@ public class SimulatorConfig {
 
   @Bean(destroyMethod = "close")
   KafkaProducer<String, TrafficEvent> producer(
-      @Value("${app.kafka.bootstrap-servers}") String bootstrap) {
+      @Value("${app.kafka.bootstrap-servers}") String bootstrap,
+      @Value("${app.serde.mode:local}") String serdeMode,
+      @Value("${app.aws.region:ap-southeast-2}") String region,
+      @Value("${app.serde.registry:scats-demo}") String registry) {
     Map<String, Object> cfg =
         Map.of(
             ProducerConfig.BOOTSTRAP_SERVERS_CONFIG,
@@ -49,7 +55,10 @@ public class SimulatorConfig {
             20,
             ProducerConfig.CLIENT_ID_CONFIG,
             "scats-demo-simulator");
-    return new KafkaProducer<>(cfg, new StringSerializer(), new TrafficEventSerde().serializer());
+    return new KafkaProducer<>(
+        cfg,
+        new StringSerializer(),
+        TrafficEventSerdes.forMode(serdeMode, region, registry).serializer());
   }
 
   @Bean
@@ -57,8 +66,15 @@ public class SimulatorConfig {
     return new KafkaEventPublisher(producer);
   }
 
+  /** S3 landing/ in AWS when DAILY_FILE_BUCKET is set, otherwise a local directory. */
   @Bean
-  DailyFileSink dailyFileSink(@Value("${app.daily-files.dir}") String dir) {
+  DailyFileSink dailyFileSink(
+      @Value("${app.daily-files.dir}") String dir,
+      @Value("${app.daily-files.bucket:}") String bucket,
+      @Value("${app.aws.region:ap-southeast-2}") String region) {
+    if (!bucket.isBlank()) {
+      return new S3DailyFileSink(S3Client.builder().region(Region.of(region)).build(), bucket);
+    }
     return new LocalDailyFileSink(Path.of(dir));
   }
 
