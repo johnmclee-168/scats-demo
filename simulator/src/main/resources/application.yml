@@ -4,7 +4,21 @@ server:
 spring:
   application:
     name: simulator
+app:
+  simulator:
+    enabled: ${SIMULATOR_ENABLED:true}
+    seed: ${SIMULATOR_SEED:42}
+    heartbeat-interval: ${HEARTBEAT_INTERVAL:PT5S}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  daily-files:
+    dir: ${DAILY_FILE_DIR:build/landing}
+  control:
+    token: ${CONTROL_TOKEN:}
 management:
+  metrics:
+    tags:
+      application: ${spring.application.name}
   endpoints:
     web:
       exposure:
