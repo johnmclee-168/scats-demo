@@ -148,6 +148,13 @@ services:
     depends_on:
       kafka-init: { condition: service_completed_successfully }
 
+  web:
+    build: { context: ., dockerfile: docker/web.Dockerfile }
+    image: scats-demo/web:local
+    ports: ["5173:8080"]
+    depends_on:
+      site-api: { condition: service_healthy }
+
   bridge:
     <<: *java-service
     profiles: ["cloud"]
