@@ -77,8 +77,13 @@ resource "aws_kinesis_firehose_delivery_stream" "raw" {
   }
 }
 
-resource "aws_ssm_parameter" "stream_arn" {
-  name  = "/${var.name_prefix}/stream/arn"
+resource "aws_ssm_parameter" "outputs" {
+  for_each = {
+    arn      = aws_kinesis_stream.events.arn
+    name     = aws_kinesis_stream.events.name
+    firehose = aws_kinesis_firehose_delivery_stream.raw.name
+  }
+  name  = "/${var.name_prefix}/stream/${each.key}"
   type  = "String"
-  value = aws_kinesis_stream.events.arn
+  value = each.value
 }

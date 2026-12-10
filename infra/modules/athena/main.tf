@@ -30,3 +30,9 @@ resource "aws_athena_named_query" "templates" {
   description = "Insights API template ${each.key} (parameters are passed as execution parameters)."
   query       = replace(replace(replace(file("${var.query_dir}/${each.key}.sql"), "$${db}", var.database), "$${limit}", "10"), "$${days}", "7")
 }
+
+resource "aws_ssm_parameter" "workgroup" {
+  name  = "/${var.name_prefix}/athena/workgroup"
+  type  = "String"
+  value = aws_athena_workgroup.this.name
+}
