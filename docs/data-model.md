@@ -8,6 +8,7 @@ This document describes the data, not the code. The DDL is written in STAGE `sit
 
 - All timestamps are `timestamptz`, stored and exchanged in **UTC**, as ISO 8601 in JSON.
 - Identifiers are strings with a type prefix, readable in logs and demos: `R01` (region), `R01-S001` (site), `R01-S001-A1` (approach), `R01-S001-A1-D1` (detector). End-to-end tests prefix them with their `runId`.
+- The seeded network is deterministic and shared by the simulator and the database seed (`events/.../Ids.java`): 3 regions × 40 sites × 4 approaches; approach `a` of site `s` has `1 + ((s + a) % 2)` detectors (6 per site, 720 in total); `D1` of each approach is strategic.
 - Coordinates are WGS84 (SRID 4326), stored as `geometry(Point, 4326)`.
 - Every table has `created_at`. Tables changed by users also have `updated_at` and `version` (optimistic locking).
 
@@ -140,7 +141,7 @@ Every event has these common fields:
 | Event | Extra fields |
 | --- | --- |
 | `DetectorCount` | `detectorId`, `intervalStart`, `intervalSeconds`, `volume`, `occupancyPct`. v2 adds an optional `qualityFlag` with a default, to demonstrate backward-compatible evolution. |
-| `CycleReport` | `cycleSeconds`, `phaseGreens` (map of phase to seconds), `strategicDs` (map of detector to DS) |
+| `CycleReport` | `cycleSeconds`, `greenRatio` (share of the cycle that is green for the main movement, 0–1). The status processor combines it with occupancy to estimate DS (a documented simplification, not a real traffic algorithm). |
 | `ControllerEvent` | `type` (`MODE_CHANGE`, `DETECTOR_FAULT`, `ALARM`), `modeBefore`, `modeAfter`, `detail` |
 | `Heartbeat` | `sequence` (per site, increasing) |
 

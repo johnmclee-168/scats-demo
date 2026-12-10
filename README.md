@@ -17,12 +17,34 @@ Project rules for contributors and coding agents are in [CLAUDE.md](CLAUDE.md).
 | [Deployment (draft)](docs/deployment.md) | AWS demo architecture, sizes, cost estimate, lifecycle, spend log |
 | [ADRs](docs/adr/) | 001 Kafka + Kinesis · 002 PostgreSQL + PostGIS · 003 Iceberg · 008 Idempotent consumers · 009 AWS demo hosting |
 
+## Run locally
+
+Prerequisites: JDK 21, Docker (Colima or Docker Desktop), Node.js 20+.
+
+```bash
+scripts/dev-env                      # creates .env with random local passwords (git-ignored)
+eval "$(scripts/dev-env --exports)"  # JAVA_HOME / DOCKER_HOST for Colima, if present
+./gradlew build                      # unit + integration tests, coverage gates
+docker compose up -d --build         # local stack (after ./gradlew bootJar)
+scripts/e2e-local                    # end-to-end suites against a fresh stack
+git config core.hooksPath .githooks  # commit message rule (feature|chore|hotfix|fix)
+```
+
+| Service | URL |
+| --- | --- |
+| site-api | http://localhost:8081 |
+| insights-api | http://localhost:8082 |
+| simulator | http://localhost:8083 |
+| status-processor | http://localhost:8084 |
+| Keycloak (local OIDC) | http://localhost:8180 |
+| ArcGIS stub | http://localhost:8090 |
+
 ## Status
 
 | STAGE | Status |
 | --- | --- |
 | spec | Done: documents written, awaiting review |
-| setup | Not started |
+| setup | Done: Gradle build, events library, Docker Compose stack, Keycloak, e2e skeleton (E2E-00 smoke passes), per-module CI |
 | site-api | Not started |
 | map-ui | Not started |
 | kafka-status | Not started |

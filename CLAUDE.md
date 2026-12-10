@@ -418,6 +418,11 @@ STAGE:
   - an Ansible playbook that configures the region gateway, as an alternative to cloud-init.
 
 # Decisions
+- 2026-12-10 (setup): toolchain pinned to **Java 21 + Spring Boot 3.5.16 + Gradle 8.14.8 wrapper** (Kafka clients 3.9, Testcontainers 1.21), not the newer Boot 4 / Gradle 9 installed by Homebrew, to stay on a line the project knows well. Local Docker runtime is **Colima** (`colima start --vm-type vz --vz-rosetta`); PostGIS runs as amd64 under Rosetta.
+- 2026-12-10 (setup): added a shared **`events`** library module (event records, local Avro codec, Kafka serde, deterministic seeded IDs). Local wire format = `0x00` + 4-byte schema version + Avro body. `CycleReport` carries `cycleSeconds` + `greenRatio` instead of per-phase maps (simpler; DS is estimated by the status processor).
+- 2026-12-10 (setup): the unit coverage gate excludes `**/adapter/**`, `**/config/**` and `*Application` classes; adapters are covered by `integrationTest` (Testcontainers).
+- 2026-12-10 (setup): `tflint` is not in Homebrew; Terraform is checked with `fmt`, `validate` and `terraform test` until tflint is installed another way.
+- 2026-12-10 (setup): stage branches are **stacked** (`feature/setup` from `feature/spec`, and so on) because the user asked to continue without waiting for merges.
 - 2026-12-10: all regional AWS resources go in `ap-southeast-2` (Sydney), closest to the user and the audience. `ap-southeast-4` (Melbourne) is a fallback only with approval. The Region is enforced by a Terraform precondition. CloudFront uses `PriceClass_All` for Australian edges.
 - 2026-12-10: **AWS spend is capped at USD $100 in total** for the project. Budgets are in USD (replacing the earlier A$30 a month and A$10 a day). Cheaper choices are made for cost: Kinesis provisioned with 1 shard, SSM SecureString instead of Secrets Manager, AWS-managed KMS keys, Glue Flex with manual triggers, and minimum RDS and Fargate sizes.
 - 2026-12-10: the project name is **"John Lee SCATS Demo"** (slug `scats-demo`, AWS prefix `scats-demo-`), replacing "signal-insights-demo" from prep_gap1.md. The disclaimer in the README and the UI footer is mandatory.
@@ -427,4 +432,5 @@ STAGE:
 - 2026-12-10: every module has unit tests separate from integration tests, runnable locally on their own, with coverage gates. CI/CD is per module on GitHub Actions (reusable workflows, path filters, independent deploy jobs, Terraform state split per component). `deploy-demo.yml` only orchestrates them.
 
 # Current state
-- Nothing built yet. Only this CLAUDE.md exists (uncommitted). Start with STAGE `spec` when the user asks, after the initial commit on `main` has been approved.
+- `spec` done on `feature/spec`; `setup` done on `feature/setup` (stacked). Next: `site-api`.
+- Local dev: `scripts/dev-env` (creates `.env`), `eval "$(scripts/dev-env --exports)"` (JAVA_HOME, DOCKER_HOST for Colima), `./gradlew build`, `docker compose up -d --build`, `scripts/e2e-local`.
