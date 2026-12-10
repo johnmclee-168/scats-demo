@@ -418,6 +418,9 @@ STAGE:
   - an Ansible playbook that configures the region gateway, as an alternative to cloud-init.
 
 # Decisions
+- 2026-12-10 (map-ui): the web UI reads **runtime `/config.json`** (API URLs, OIDC authority/client/scope, optional ArcGIS key and LGA boundary layer URL), so one build is promoted unchanged; locally it is served by an unprivileged nginx container on port 5173 (`docker/web.Dockerfile`). Basemap: OpenStreetMap by default (no key), an ArcGIS basemap when a key is configured. The LGA boundary layer is optional and off locally (the stub has no polygons).
+- 2026-12-10 (map-ui): the map exposes `data-site-count` (number of features in its layer) so E2E-09 can compare map, table and API; no test-only endpoints. The E2E-09 "link-loss shown as text" assertion is added in STAGE kafka-status, when sites can change mode.
+- 2026-12-10 (map-ui): `@testing-library/jest-dom` pinned to 6.x (8.x requires Vitest 5); lockfiles are verified with the npm 10 that CI uses.
 - 2026-12-10 (site-api): data access uses **Spring JDBC (`JdbcClient`) with native SQL everywhere**, not JPA: every query is spatial, analytic or a guarded upsert, so JPA adds mapping without value. Optimistic locking is a versioned `UPDATE ... WHERE version = :v`.
 - 2026-12-10 (site-api): a stale `If-Match` returns **412 Precondition Failed** and a missing one **428 Precondition Required** (HTTP semantics), instead of the 409 written earlier; E2E-06 and the test plan were updated. Idempotency-Key reuse with a different body returns 409.
 - 2026-12-10 (site-api): added an `audit_log` table (written in the same transaction as each user write) and `samples`, `green_ratio`, `last_heartbeat_at` columns used by the status processor.
@@ -436,5 +439,5 @@ STAGE:
 - 2026-12-10: every module has unit tests separate from integration tests, runnable locally on their own, with coverage gates. CI/CD is per module on GitHub Actions (reusable workflows, path filters, independent deploy jobs, Terraform state split per component). `deploy-demo.yml` only orchestrates them.
 
 # Current state
-- `spec`, `setup`, `site-api` done on stacked branches `feature/spec` → `feature/setup` → `feature/site-api`. Next: `map-ui`.
+- `spec`, `setup`, `site-api`, `map-ui` done on stacked branches `feature/spec` → `feature/setup` → `feature/site-api` → `feature/map-ui`. Next: `kafka-status`.
 - Local dev: `scripts/dev-env` (creates `.env`), `eval "$(scripts/dev-env --exports)"` (JAVA_HOME, DOCKER_HOST for Colima), `./gradlew build`, `docker compose up -d --build`, `scripts/e2e-local`.
