@@ -1,0 +1,71 @@
+{
+  "type": "record",
+  "name": "ControllerEvent",
+  "namespace": "dev.johnlee.scatsdemo.events",
+  "doc": "A change reported by a (simulated) controller.",
+  "fields": [
+    {
+      "name": "eventId",
+      "type": "string",
+      "doc": "UUID; deduplication key"
+    },
+    {
+      "name": "siteId",
+      "type": "string",
+      "doc": "Kafka and Kinesis partition key"
+    },
+    {
+      "name": "regionId",
+      "type": "string"
+    },
+    {
+      "name": "eventTime",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "When it happened in the field (UTC)"
+    },
+    {
+      "name": "producedAt",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "When the producer sent it (UTC)"
+    },
+    {
+      "name": "schemaVersion",
+      "type": "int"
+    },
+    {
+      "name": "type",
+      "type": "string",
+      "doc": "MODE_CHANGE, DETECTOR_FAULT or ALARM"
+    },
+    {
+      "name": "modeBefore",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "modeAfter",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "detail",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    }
+  ]
+}
