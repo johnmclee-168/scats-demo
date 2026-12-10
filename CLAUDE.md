@@ -418,6 +418,8 @@ STAGE:
   - an Ansible playbook that configures the region gateway, as an alternative to cloud-init.
 
 # Decisions
+- 2026-12-10 (harden): observability is **Micrometer metrics** (Prometheus locally, CloudWatch for a short allow-list in AWS) plus AWS-native metrics; OpenTelemetry tracing is deferred (cost and scope), recorded as a known gap. Added `scats.status.heartbeat.age.max`.
+- 2026-12-10 (harden): CI adds CodeQL (Java, TS, Python) and dependency review (fails on high severity); a schema-compatibility unit test enforces BACKWARD evolution; NFR-02 measured locally with `npm run test:perf` (p95 14.9 ms at 10 users).
 - 2026-12-10 (cloud-data): the Glue job keeps a **`detector_minute`** Iceberg table: each run MERGEs its new minutes there and recomputes 15-minute intervals and site-hourly rows for every affected detector-day from the full minute table (bookmarks only see new objects, so building buckets from one batch would overwrite totals). All business rules are pure, tested functions in `glue/scats_glue`; `jobs/curate.py` only orchestrates. Iceberg tables are created by the job (`CREATE TABLE IF NOT EXISTS`), Terraform creates the database.
 - 2026-12-10 (cloud-data): the Insights API runs Athena with **execution parameters** (values never concatenated; only validated integers and the configured database are inlined) in a scan-limited workgroup; locally the same templates run on PostgreSQL hot data, except T3 (needs the lake, 422 locally).
 - 2026-12-10 (cloud-data): `SERDE_MODE=glue` uses the Glue Schema Registry with **auto-registration off** (schemas registered by Terraform, BACKWARD). The Glue serde is compiled and configured but only exercised in AWS (E2E-11).
@@ -449,5 +451,5 @@ STAGE:
 - 2026-12-10: every module has unit tests separate from integration tests, runnable locally on their own, with coverage gates. CI/CD is per module on GitHub Actions (reusable workflows, path filters, independent deploy jobs, Terraform state split per component). `deploy-demo.yml` only orchestrates them.
 
 # Current state
-- `spec` … `cloud-data` done on stacked branches (`feature/spec` → … → `feature/cloud-data`). Nothing has been applied to AWS. Next: `harden`.
+- `spec` … `cloud-data` done on stacked branches (`feature/spec` → … → `feature/cloud-data`). Nothing has been applied to AWS. `harden` done on `feature/harden`. Next: `deploy-demo`.
 - Local dev: `scripts/dev-env` (creates `.env`), `eval "$(scripts/dev-env --exports)"` (JAVA_HOME, DOCKER_HOST for Colima), `./gradlew build`, `docker compose up -d --build`, `scripts/e2e-local`.

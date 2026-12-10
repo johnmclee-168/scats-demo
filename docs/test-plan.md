@@ -78,7 +78,7 @@ Every domain rule in `CLAUDE.md` has at least one unit test named after it, and 
 | FR-12 Drills | — | E2E-04, E2E-13, E2E-14, E2E-18 |
 | FR-13 AWS deployment | Terraform tests | E2E-17, E2E-18 |
 | NFR-01 Freshness 60 s | — | E2E-03, E2E-18 |
-| NFR-02 p95 < 200 ms | — | Measured in `harden` (load script + dashboard) |
+| NFR-02 p95 < 200 ms | — | `npm run test:perf` (tests/perf): p95 14.9 ms, p99 19.4 ms, 10 users, locally on 2026-12-10 |
 | NFR-04 Correctness | status-processor, glue unit | E2E-05, E2E-06, E2E-13 |
 | NFR-05 Security | unit (scopes) | E2E-01, E2E-17 |
 | NFR-06 Accessibility | web unit (axe on components) | E2E-09, E2E-10 |
