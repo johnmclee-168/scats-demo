@@ -2,7 +2,7 @@
 // audit record; a stale If-Match version on a site update -> 412 (decision: 412, not 409; see CLAUDE.md).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { config } from '../../src/config.js';
+import { config, remoteTarget } from '../../src/config.js';
 import { request } from '../../src/clients/api.js';
 import { readOnlyQuery, closeDb } from '../../src/clients/db.js';
 import { newRunId } from '../../src/support/ids.js';
@@ -28,6 +28,7 @@ describe('E2E-06 idempotent notes and optimistic locking', () => {
     expect(second.body.noteId).toBe(first.body.noteId);
     const notes = await request<unknown[]>('GET', url);
     expect(notes.body).toHaveLength(1);
+    if (remoteTarget) return; // the audit-log check reads the database, which is private in AWS
     const audit = await readOnlyQuery<{ n: string }>(
       "SELECT count(*) AS n FROM audit_log WHERE action = 'note.create' AND detail->>'noteId' = $1",
       [first.body.noteId],

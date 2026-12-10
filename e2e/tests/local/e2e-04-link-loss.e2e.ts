@@ -2,7 +2,7 @@
 // with an open LINK_LOST alert; heartbeats resume -> MASTERLINK and the alert closes with a
 // duration. scripts/drill-link-loss runs this same scenario.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { config } from '../../src/config.js';
+import { config, remoteTarget } from '../../src/config.js';
 import { request } from '../../src/clients/api.js';
 import { disconnectKafka, publish } from '../../src/clients/kafka.js';
 import { eventually } from '../../src/support/eventually.js';
@@ -19,7 +19,7 @@ interface Alert {
   closedAt: string | null;
 }
 
-describe('E2E-04 region link loss and recovery', () => {
+describe.skipIf(remoteTarget)('E2E-04 region link loss and recovery', () => {
   let net: TestNetwork;
   let seq = 0;
   beforeAll(async () => {

@@ -1,7 +1,7 @@
 // E2E-07 (FR-05, NFR-12): an ArcGIS outage never blocks writes. With the stub down, a site is still
 // created (lga null); when the stub recovers, the retry fills in the LGA.
 import { afterAll, describe, expect, it } from 'vitest';
-import { config } from '../../src/config.js';
+import { config, remoteTarget } from '../../src/config.js';
 import { request } from '../../src/clients/api.js';
 import { eventually } from '../../src/support/eventually.js';
 import { newRunId } from '../../src/support/ids.js';
@@ -12,7 +12,7 @@ async function stub(mode: 'up' | 'down') {
   expect(res.status).toBe(200);
 }
 
-describe('E2E-07 ArcGIS outage does not block writes', () => {
+describe.skipIf(remoteTarget)('E2E-07 ArcGIS outage does not block writes', () => {
   let net: TestNetwork | undefined;
   afterAll(async () => {
     await stub('up');

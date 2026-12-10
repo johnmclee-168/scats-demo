@@ -1,7 +1,7 @@
 // E2E-00 smoke (STAGE setup): every service reports healthy and the local identity provider issues
 // tokens carrying the demo scopes and roles. Proves the local stack is wired up before any scenario runs.
 import { describe, expect, it } from 'vitest';
-import { config } from '../../src/config.js';
+import { config, remoteTarget } from '../../src/config.js';
 import { claims, tokenFor } from '../../src/clients/auth.js';
 
 const services = [
@@ -11,7 +11,7 @@ const services = [
   ['status-processor', config.statusProcessorUrl],
 ] as const;
 
-describe('E2E-00 local stack smoke', () => {
+describe.skipIf(remoteTarget)('E2E-00 local stack smoke', () => {
   it.each(services)('%s is ready', async (_name, url) => {
     const res = await fetch(`${url()}/actuator/health/readiness`);
     expect(res.status).toBe(200);

@@ -31,3 +31,6 @@ export const config = {
 };
 
 export type TestUser = 'viewer' | 'operator' | 'admin';
+
+/** True against a deployed target: scenarios needing direct Kafka, database or stub access are skipped. */
+export const remoteTarget = (process.env.E2E_TARGET ?? 'local') !== 'local';

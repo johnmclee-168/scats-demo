@@ -33,6 +33,7 @@ test('E2E-09 map and table show the same sites with text statuses', async ({ pag
 });
 
 test('E2E-09 a link-lost site is shown as FLEXILINK text in the table and announced', async ({ page }) => {
+  test.skip(config.target === 'demo', 'publishes heartbeats to Kafka directly (local only; E2E-18 covers the demo)');
   test.setTimeout(150_000);
   const { createNetwork, randomOrigin } = await import('../../src/fixtures/network.js');
   const { heartbeat } = await import('../../src/fixtures/events.js');

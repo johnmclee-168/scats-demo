@@ -1,7 +1,7 @@
 // E2E-03 (FR-03, NFR-01): a DetectorCount published to Kafka reaches PostgreSQL through the status
 // processor and is served by the Site API within 60 s, as a 1-minute row and in its 15-minute bucket.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { config } from '../../src/config.js';
+import { config, remoteTarget } from '../../src/config.js';
 import { request } from '../../src/clients/api.js';
 import { disconnectKafka, publish } from '../../src/clients/kafka.js';
 import { eventually } from '../../src/support/eventually.js';
@@ -16,7 +16,7 @@ interface CountPoint {
   ds: number | null;
 }
 
-describe('E2E-03 detector count to API', () => {
+describe.skipIf(remoteTarget)('E2E-03 detector count to API', () => {
   let net: TestNetwork;
   beforeAll(async () => {
     net = await createNetwork(newRunId(), [randomOrigin()]);

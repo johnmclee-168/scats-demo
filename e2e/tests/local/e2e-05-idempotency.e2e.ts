@@ -2,7 +2,7 @@
 // is counted once; an older MODE_CHANGE arriving after a newer one does not overwrite the mode.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { config } from '../../src/config.js';
+import { config, remoteTarget } from '../../src/config.js';
 import { request } from '../../src/clients/api.js';
 import { disconnectKafka, publish } from '../../src/clients/kafka.js';
 import { closeDb, readOnlyQuery } from '../../src/clients/db.js';
@@ -11,7 +11,7 @@ import { minuteStart, newRunId } from '../../src/support/ids.js';
 import { createNetwork, randomOrigin, type TestNetwork } from '../../src/fixtures/network.js';
 import { detectorCount, modeChange } from '../../src/fixtures/events.js';
 
-describe('E2E-05 duplicates and late events', () => {
+describe.skipIf(remoteTarget)('E2E-05 duplicates and late events', () => {
   let net: TestNetwork;
   beforeAll(async () => {
     net = await createNetwork(newRunId(), [randomOrigin()]);

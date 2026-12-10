@@ -1,14 +1,20 @@
 /*
- * Real tokens for the e2e tests (no auth bypass): OAuth 2.0 password grant against the local
- * Keycloak test client. The demo target (Cognito) is added in STAGE deploy-demo.
+ * Real tokens for the e2e tests (no auth bypass): locally, the OAuth 2.0 password grant against the
+ * Keycloak test client; with E2E_TARGET=demo, Cognito's hosted UI code flow (cognito.ts).
  */
 import { config, type TestUser } from '../config.js';
+import { cognitoToken } from './cognito.js';
 
 const cache = new Map<TestUser, { token: string; expiresAt: number }>();
 
 export async function tokenFor(user: TestUser): Promise<string> {
   const cached = cache.get(user);
   if (cached && cached.expiresAt > Date.now() + 30_000) return cached.token;
+  if (config.target === 'demo') {
+    const { token, expiresIn } = await cognitoToken(user);
+    cache.set(user, { token, expiresAt: Date.now() + expiresIn * 1000 });
+    return token;
+  }
   const res = await fetch(`${config.oidcIssuer()}/protocol/openid-connect/token`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
