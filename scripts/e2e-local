@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Runs the local end-to-end suites against a fresh local stack:
+# create .env if needed -> build jars -> docker compose up (wait for health) -> e2e tests -> stop the stack.
+#   scripts/e2e-local            # local + ui suites
+#   KEEP_STACK=1 scripts/e2e-local   # leave the stack running afterwards
+set -euo pipefail
+cd "$(dirname "$0")/.."
+scripts/dev-env
+eval "$(scripts/dev-env --exports)"
+./gradlew -q bootJar
+docker compose up -d --build --wait --wait-timeout 300
+trap '[[ "${KEEP_STACK:-}" == 1 ]] || docker compose down' EXIT
+# keycloak-init is a one-shot job; wait for it to finish configuring users.
+for _ in $(seq 1 60); do
+  state=$(docker compose ps -a keycloak-init --format '{{.State}} {{.ExitCode}}')
+  [[ "$state" == "exited 0" ]] && break
+  [[ "$state" == exited* ]] && { docker compose logs keycloak-init; exit 1; }
+  sleep 2
+done
+cd e2e
+[[ -d node_modules ]] || npm ci
+npm run "${E2E_SCRIPT:-test:e2e}"

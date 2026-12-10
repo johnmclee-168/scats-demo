@@ -1,0 +1,17 @@
+# CI for the shared events library and Avro schemas (consumers re-run through their own path filters).
+name: events
+on:
+  pull_request:
+    paths: ["events/**", "schemas/avro/**", "buildSrc/**", ".github/workflows/events.yml"]
+  push:
+    branches: [main]
+    paths: ["events/**", "schemas/avro/**", "buildSrc/**", ".github/workflows/events.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  module:
+    uses: ./.github/workflows/_java-module.yml
+    with: { module: events, deploy-target: none }

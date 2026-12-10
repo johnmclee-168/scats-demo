@@ -1,0 +1,21 @@
+# CI/CD for insights-api only: runs when insights-api or its shared inputs change.
+name: insights-api
+on:
+  pull_request:
+    paths: ["insights-api/**", "events/**", "schemas/avro/**", "buildSrc/**", "gradle/**", "*.gradle.kts", "docker/java-service.Dockerfile", ".github/workflows/insights-api.yml", ".github/workflows/_java-module.yml"]
+  push:
+    branches: [main]
+    paths: ["insights-api/**", "events/**", "schemas/avro/**", "buildSrc/**", "gradle/**", "*.gradle.kts", "docker/java-service.Dockerfile", ".github/workflows/insights-api.yml", ".github/workflows/_java-module.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: insights-api-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  module:
+    uses: ./.github/workflows/_java-module.yml
+    with: { module: insights-api, deploy-target: ecs }

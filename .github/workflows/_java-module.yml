@@ -1,0 +1,76 @@
+# Reusable workflow for one Java module: lint -> unit-test (coverage gate) -> integration-test -> build
+# -> publish (main only) -> deploy-demo (manual approval). Each job calls scripts/ci/java-module.sh so
+# every step can be reproduced locally. Actions are pinned to commit SHAs (tag in the comment).
+name: _java-module
+on:
+  workflow_call:
+    inputs:
+      module: { type: string, required: true }
+      deploy-target: { type: string, required: false, default: "none", description: "ecs | gateway | none" }
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - run: scripts/ci/java-module.sh ${{ inputs.module }} lint
+
+  unit-test:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - run: scripts/ci/java-module.sh ${{ inputs.module }} unit
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: unit-reports-${{ inputs.module }}
+          path: |
+            ${{ inputs.module }}/build/test-results/test
+            ${{ inputs.module }}/build/reports/jacoco
+          if-no-files-found: ignore
+
+  integration-test:
+    needs: unit-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - run: scripts/ci/java-module.sh ${{ inputs.module }} integration
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: integration-reports-${{ inputs.module }}
+          path: ${{ inputs.module }}/build/test-results/integrationTest
+          if-no-files-found: ignore
+
+  build:
+    # Libraries (deploy-target none) have no image to build.
+    if: inputs.deploy-target != 'none'
+    needs: integration-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - run: scripts/ci/java-module.sh ${{ inputs.module }} build ${{ github.sha }}
+
+  publish:
+    # Pushes the image tagged with the git SHA to ECR. Implemented in STAGE deploy-demo.
+    if: github.ref == 'refs/heads/main' && inputs.deploy-target != 'none'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "publish ${{ inputs.module }}:${{ github.sha }} to ECR - enabled in STAGE deploy-demo"

@@ -1,0 +1,21 @@
+# CI/CD for bridge only: runs when bridge or its shared inputs change.
+name: bridge
+on:
+  pull_request:
+    paths: ["bridge/**", "events/**", "schemas/avro/**", "buildSrc/**", "gradle/**", "*.gradle.kts", "docker/java-service.Dockerfile", ".github/workflows/bridge.yml", ".github/workflows/_java-module.yml"]
+  push:
+    branches: [main]
+    paths: ["bridge/**", "events/**", "schemas/avro/**", "buildSrc/**", "gradle/**", "*.gradle.kts", "docker/java-service.Dockerfile", ".github/workflows/bridge.yml", ".github/workflows/_java-module.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bridge-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  module:
+    uses: ./.github/workflows/_java-module.yml
+    with: { module: bridge, deploy-target: gateway }

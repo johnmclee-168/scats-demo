@@ -1,0 +1,21 @@
+# CI/CD for status-processor only: runs when status-processor or its shared inputs change.
+name: status-processor
+on:
+  pull_request:
+    paths: ["status-processor/**", "events/**", "schemas/avro/**", "buildSrc/**", "gradle/**", "*.gradle.kts", "docker/java-service.Dockerfile", ".github/workflows/status-processor.yml", ".github/workflows/_java-module.yml"]
+  push:
+    branches: [main]
+    paths: ["status-processor/**", "events/**", "schemas/avro/**", "buildSrc/**", "gradle/**", "*.gradle.kts", "docker/java-service.Dockerfile", ".github/workflows/status-processor.yml", ".github/workflows/_java-module.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: status-processor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  module:
+    uses: ./.github/workflows/_java-module.yml
+    with: { module: status-processor, deploy-target: gateway }
