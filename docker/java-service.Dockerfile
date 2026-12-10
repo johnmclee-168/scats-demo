@@ -3,12 +3,13 @@
 # (`./gradlew :<module>:bootJar`), stage 2 is a small JRE image running as a non-root user.
 # The same image runs locally, on the region gateway EC2 and on ECS Fargate.
 #
-# Build: docker build -f docker/java-service.Dockerfile --build-arg MODULE=site-api -t scats-demo/site-api .
+# The build context is the module's build/libs folder, so only its own boot jar is sent:
+# Build: docker build -f docker/java-service.Dockerfile --build-arg MODULE=site-api -t scats-demo/site-api site-api/build/libs
 
 FROM eclipse-temurin:21-jre AS extract
 ARG MODULE
 WORKDIR /work
-COPY ${MODULE}/build/libs/app.jar app.jar
+COPY app.jar app.jar
 RUN java -Djarmode=tools -jar app.jar extract --layers --launcher --destination extracted
 
 FROM eclipse-temurin:21-jre

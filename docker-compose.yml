@@ -109,7 +109,7 @@ services:
 
   site-api:
     <<: *java-service
-    build: { context: ., dockerfile: docker/java-service.Dockerfile, args: { MODULE: site-api } }
+    build: { context: ./site-api/build/libs, dockerfile: ../../../docker/java-service.Dockerfile, args: { MODULE: site-api } }
     image: scats-demo/site-api:local
     environment: { <<: *java-env, SERVER_PORT: "8081" }
     ports: ["8081:8081"]
@@ -120,7 +120,7 @@ services:
 
   insights-api:
     <<: *java-service
-    build: { context: ., dockerfile: docker/java-service.Dockerfile, args: { MODULE: insights-api } }
+    build: { context: ./insights-api/build/libs, dockerfile: ../../../docker/java-service.Dockerfile, args: { MODULE: insights-api } }
     image: scats-demo/insights-api:local
     environment: { <<: *java-env, SERVER_PORT: "8082", QUERY_ENGINE: postgres }
     ports: ["8082:8082"]
@@ -130,7 +130,7 @@ services:
 
   status-processor:
     <<: *java-service
-    build: { context: ., dockerfile: docker/java-service.Dockerfile, args: { MODULE: status-processor } }
+    build: { context: ./status-processor/build/libs, dockerfile: ../../../docker/java-service.Dockerfile, args: { MODULE: status-processor } }
     image: scats-demo/status-processor:local
     environment: { <<: *java-env, SERVER_PORT: "8084" }
     ports: ["8084:8084"]
@@ -140,7 +140,7 @@ services:
 
   simulator:
     <<: *java-service
-    build: { context: ., dockerfile: docker/java-service.Dockerfile, args: { MODULE: simulator } }
+    build: { context: ./simulator/build/libs, dockerfile: ../../../docker/java-service.Dockerfile, args: { MODULE: simulator } }
     image: scats-demo/simulator:local
     environment: { <<: *java-env, SERVER_PORT: "8083", SIMULATOR_ENABLED: "${SIMULATOR_ENABLED:-true}", DAILY_FILE_DIR: /data/landing }
     ports: ["8083:8083"]
@@ -158,7 +158,7 @@ services:
   bridge:
     <<: *java-service
     profiles: ["cloud"]
-    build: { context: ., dockerfile: docker/java-service.Dockerfile, args: { MODULE: bridge } }
+    build: { context: ./bridge/build/libs, dockerfile: ../../../docker/java-service.Dockerfile, args: { MODULE: bridge } }
     image: scats-demo/bridge:local
     environment: { <<: *java-env, SERVER_PORT: "8085", AWS_REGION: ap-southeast-2 }
     ports: ["8085:8085"]

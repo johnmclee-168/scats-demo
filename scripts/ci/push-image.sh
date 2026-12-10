@@ -14,6 +14,6 @@ if [[ "$module" == arcgis-stub ]]; then
   docker build --platform linux/arm64 -f docker/arcgis-stub.Dockerfile -t "$repo:$tag" .
 else
   ./gradlew --no-daemon -q ":$module:bootJar"
-  docker build --platform linux/arm64 -f docker/java-service.Dockerfile --build-arg "MODULE=$module" -t "$repo:$tag" .
+  docker build --platform linux/arm64 -f docker/java-service.Dockerfile --build-arg "MODULE=$module" -t "$repo:$tag" "$module/build/libs"
 fi
 docker push "$repo:$tag"

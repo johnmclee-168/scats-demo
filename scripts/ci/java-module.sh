@@ -10,7 +10,7 @@ case "$step" in
   integration) ./gradlew --no-daemon ":$module:integrationTest" ;;
   build)
     ./gradlew --no-daemon ":$module:bootJar"
-    docker build -f docker/java-service.Dockerfile --build-arg "MODULE=$module" -t "scats-demo/$module:$tag" .
+    docker build -f docker/java-service.Dockerfile --build-arg "MODULE=$module" -t "scats-demo/$module:$tag" "$module/build/libs"
     ;;
   *) echo "unknown step: $step" >&2; exit 2 ;;
 esac
