@@ -4,6 +4,13 @@ server:
 spring:
   application:
     name: bridge
+app:
+  aws:
+    region: ${AWS_REGION:ap-southeast-2}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  kinesis:
+    stream-arn: ${KINESIS_STREAM_ARN:arn:aws:kinesis:ap-southeast-2:000000000000:stream/scats-demo-events}
 management:
   metrics:
     tags:
