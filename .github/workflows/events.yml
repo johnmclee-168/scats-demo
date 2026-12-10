@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: events-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   module:
     uses: ./.github/workflows/_java-module.yml
