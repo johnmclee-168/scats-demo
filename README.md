@@ -51,6 +51,6 @@ git config core.hooksPath .githooks  # commit message rule (feature|chore|hotfix
 | site-api | Done: Flyway schema + seed (120 sites, 720 detectors), PostGIS bbox/KNN, keyset paging, counts window function, idempotent notes, If-Match locking, ArcGIS enrichment with retry, OpenAPI contract test; 49 unit (100% lines) + 8 integration tests; E2E-01, 02, 06, 07, 08 pass |
 | map-ui | Done: React + ArcGIS Maps SDK map (shape + colour + text per mode, clustering), equivalent accessible table, alerts with live announcements, OIDC PKCE login, runtime config.json, nginx image; 22 unit tests (100% lines); E2E-09 and E2E-10 (WCAG 2.2 AA axe scan, keyboard) pass |
 | kafka-status | Done: simulator (deterministic traffic, chaos controls, daily files), Kafka Streams status processor (aggregates, DS, faulty detectors, link loss, DLQ), idempotent JDBC sink; unit + TopologyTestDriver + Testcontainers tests; E2E-03, 04, 05 and the E2E-09 link-loss check pass; live drill on R02 verified; Grafana consumer-lag dashboard |
-| cloud-data | Not started |
+| cloud-data | Done (local verification): bridge (at-least-once, Kafka Testcontainers test), Insights API (Athena + local engine), Glue curation (pure transforms, 99% coverage) with minute-table MERGE, Glue Schema Registry serde, Terraform (lake, stream, glue, athena, guardrails, bootstrap; `terraform test` passes). Cloud suite E2E-11..15 written and typechecked, **not run: no AWS apply yet** |
 | harden | Not started |
 | deploy-demo | Not started |

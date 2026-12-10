@@ -418,6 +418,11 @@ STAGE:
   - an Ansible playbook that configures the region gateway, as an alternative to cloud-init.
 
 # Decisions
+- 2026-12-10 (cloud-data): the Glue job keeps a **`detector_minute`** Iceberg table: each run MERGEs its new minutes there and recomputes 15-minute intervals and site-hourly rows for every affected detector-day from the full minute table (bookmarks only see new objects, so building buckets from one batch would overwrite totals). All business rules are pure, tested functions in `glue/scats_glue`; `jobs/curate.py` only orchestrates. Iceberg tables are created by the job (`CREATE TABLE IF NOT EXISTS`), Terraform creates the database.
+- 2026-12-10 (cloud-data): the Insights API runs Athena with **execution parameters** (values never concatenated; only validated integers and the configured database are inlined) in a scan-limited workgroup; locally the same templates run on PostgreSQL hot data, except T3 (needs the lake, 422 locally).
+- 2026-12-10 (cloud-data): `SERDE_MODE=glue` uses the Glue Schema Registry with **auto-registration off** (schemas registered by Terraform, BACKWARD). The Glue serde is compiled and configured but only exercised in AWS (E2E-11).
+- 2026-12-10 (cloud-data): Terraform state is one S3 key per component with **S3 native lock files** (no DynamoDB); components share outputs through SSM parameters. Bootstrap (state bucket + budgets) uses local state and is applied first. `tflint` is still not available locally.
+- 2026-12-10 (cloud-data): the bridge appends a newline to each Kinesis record so Firehose writes JSON lines; Firehose output is GZIP.
 - 2026-12-10 (kafka-status): link loss is detected **per site** (each site heartbeats every 5 s, keyed by siteId); a region is `LINK_LOST` when none of its sites is in MASTERLINK. The next heartbeat restores the site and closes the alert. Threshold 30 s, checked every 5 s by a wall-clock punctuator.
 - 2026-12-10 (kafka-status): DS estimate = occupancy fraction ÷ last green ratio (default 0.5), capped at 1.5, stored for strategic detectors only (a documented simplification). Faulty detectors: STUCK after 10 identical non-zero occupancy readings, DEAD after 10 zero readings; health advances only for non-duplicate events.
 - 2026-12-10 (kafka-status): the simulator uses **name-based UUID event ids** (type + detector/site + interval), so a restarted simulator re-emits the same ids and consumers deduplicate them. Daily files hold **15-minute totals per detector** (about 23k rows per region per day) rather than 1-minute rows.
@@ -444,5 +449,5 @@ STAGE:
 - 2026-12-10: every module has unit tests separate from integration tests, runnable locally on their own, with coverage gates. CI/CD is per module on GitHub Actions (reusable workflows, path filters, independent deploy jobs, Terraform state split per component). `deploy-demo.yml` only orchestrates them.
 
 # Current state
-- `spec` … `kafka-status` done on stacked branches (`feature/spec` → … → `feature/kafka-status`). Next: `cloud-data`.
+- `spec` … `cloud-data` done on stacked branches (`feature/spec` → … → `feature/cloud-data`). Nothing has been applied to AWS. Next: `harden`.
 - Local dev: `scripts/dev-env` (creates `.env`), `eval "$(scripts/dev-env --exports)"` (JAVA_HOME, DOCKER_HOST for Colima), `./gradlew build`, `docker compose up -d --build`, `scripts/e2e-local`.
