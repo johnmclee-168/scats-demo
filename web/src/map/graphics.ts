@@ -48,6 +48,39 @@ export const labelingInfo = [
   },
 ];
 
+export interface SiteExtent {
+  xmin: number;
+  ymin: number;
+  xmax: number;
+  ymax: number;
+}
+
+/**
+ * Bounding box (WGS84) of the sites, padded by `pad` of its size on each side and at least
+ * `minSpan` degrees wide and tall (a single site still gets a street-level view); null when empty.
+ */
+export function siteExtent(sites: Site[], pad = 0.1, minSpan = 0.004): SiteExtent | null {
+  if (sites.length === 0) return null;
+  const lons = sites.map((s) => s.lon);
+  const lats = sites.map((s) => s.lat);
+  const grow = (min: number, max: number): [number, number] => {
+    const mid = (min + max) / 2;
+    const half = Math.max(max - min, minSpan) / 2 + (max - min) * pad;
+    return [mid - half, mid + half];
+  };
+  const [xmin, xmax] = grow(Math.min(...lons), Math.max(...lons));
+  const [ymin, ymax] = grow(Math.min(...lats), Math.max(...lats));
+  return { xmin, ymin, xmax, ymax };
+}
+
+/** Identity of the set of sites shown (not their modes), so the map re-fits only when it changes. */
+export function siteSetKey(sites: Site[]): string {
+  return sites
+    .map((s) => s.siteId)
+    .sort()
+    .join(',');
+}
+
 /** Initial view: the extent of the sites, or Sydney when there are none. */
 export function initialCenter(sites: Site[]): [number, number] {
   if (sites.length === 0) return [151.05, -33.87];

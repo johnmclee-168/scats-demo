@@ -8,7 +8,7 @@ This document describes the data, not the code. The DDL is written in STAGE `sit
 
 - All timestamps are `timestamptz`, stored and exchanged in **UTC**, as ISO 8601 in JSON.
 - Identifiers are strings with a type prefix, readable in logs and demos: `R01` (region), `R01-S001` (site), `R01-S001-A1` (approach), `R01-S001-A1-D1` (detector). End-to-end tests prefix them with their `runId`.
-- The seeded network is deterministic and shared by the simulator and the database seed (`events/.../Ids.java`): 3 regions × 40 sites × 4 approaches; approach `a` of site `s` has `1 + ((s + a) % 2)` detectors (6 per site, 720 in total); `D1` of each approach is strategic.
+- The seeded network is deterministic and shared by the simulator and the database seed (`events/.../Ids.java`): 3 regions × 40 sites × 4 approaches; approach `a` of site `s` has `1 + ((s + a) % 2)` detectors (6 per site, 720 in total); `D1` of each approach is strategic. Migration `V3__real_intersections.sql` places each seeded site on a real signalised intersection from OpenStreetMap (ODbL, see `docs/data-sources.md`): the 40 nearest each centre (Parramatta, Sydney Town Hall, Liverpool), numbered north to south then west to east. Ids are unchanged, so the simulator and events are unaffected; only `name` and `geom` moved, `version` was bumped and `lga` reset for re-enrichment.
 - Coordinates are WGS84 (SRID 4326), stored as `geometry(Point, 4326)`.
 - Every table has `created_at`. Tables changed by users also have `updated_at` and `version` (optimistic locking).
 

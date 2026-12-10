@@ -156,8 +156,10 @@ class SiteApiIntegrationTest {
   void detail_hasApproachesAndDetectorsAndETag() throws Exception {
     JsonNode detail =
         body(
+            // Version 1: V3__real_intersections moved the seeded site, so its representation
+            // changed.
             mvc.perform(get("/v1/sites/R01-S001").with(as("viewer")))
-                .andExpect(header().string("ETag", "\"0\"")));
+                .andExpect(header().string("ETag", "\"1\"")));
     assertThat(detail.get("approaches")).hasSize(4);
     int detectors = 0;
     for (JsonNode a : detail.get("approaches")) {
@@ -196,10 +198,11 @@ class SiteApiIntegrationTest {
                 .content(body))
         .andExpect(status().isConflict());
 
-    String lga = null;
-    for (int i = 0; i < 50 && lga == null; i++) {
+    // Polls null-safely (coalesce): single() rejects a NULL column value.
+    String lga = "";
+    for (int i = 0; i < 150 && lga.isEmpty(); i++) {
       lga =
-          jdbc.sql("SELECT lga FROM site WHERE site_id = :s")
+          jdbc.sql("SELECT coalesce(lga, '') FROM site WHERE site_id = :s")
               .param("s", site)
               .query(String.class)
               .single();

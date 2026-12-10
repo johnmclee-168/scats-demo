@@ -1,17 +1,34 @@
 // ArcGIS map of sites (Maps SDK for JavaScript), loaded lazily. OpenStreetMap basemap by default
-// (no key); an ArcGIS basemap is used when config.json has an API key. Clustering at low zoom.
+// (no key); an ArcGIS basemap is used when config.json has an API key. Clustering at city zoom only,
+// so every intersection shows its own mode at street zoom. The view fits the shown sites when the
+// set of sites changes (first load, region filter), not on every status refresh.
 // `data-site-count` exposes how many features the layer holds, so e2e tests can compare map and table.
 import { useEffect, useRef, useState } from 'react';
 import type { Site } from '../model';
-import { initialCenter, labelingInfo, modeRenderer, popupTemplate, toFeatures } from './graphics';
+import { initialCenter, labelingInfo, modeRenderer, popupTemplate, siteExtent, siteSetKey, toFeatures } from './graphics';
 import '@arcgis/core/assets/esri/themes/light/main.css';
+
+/** Scale below which (zoomed in further than about zoom 14) sites are never clustered. */
+const CLUSTER_MAX_SCALE = 30_000;
 
 export default function SiteMap({ sites, apiKey, boundaryUrl }: { sites: Site[]; apiKey?: string; boundaryUrl?: string }) {
   const container = useRef<HTMLDivElement>(null);
   const layerRef = useRef<__esri.FeatureLayer | null>(null);
+  const viewRef = useRef<__esri.MapView | null>(null);
+  const fittedKey = useRef<string | null>(null);
   const [count, setCount] = useState(0);
   const sitesRef = useRef(sites);
   sitesRef.current = sites;
+
+  // Zooms to the shown sites when the set of sites differs from the one last fitted.
+  const fit = async (view: __esri.MapView, data: Site[]) => {
+    const key = siteSetKey(data);
+    const box = siteExtent(data);
+    if (!box || key === fittedKey.current) return;
+    fittedKey.current = key;
+    const { default: Extent } = await import('@arcgis/core/geometry/Extent');
+    await view.goTo(new Extent({ ...box, spatialReference: { wkid: 4326 } })).catch(() => undefined);
+  };
 
   // Replaces the layer's features with the given sites (client-side source).
   const refresh = async (layer: __esri.FeatureLayer, data: Site[]) => {
@@ -59,6 +76,7 @@ export default function SiteMap({ sites, apiKey, boundaryUrl }: { sites: Site[];
           type: 'cluster',
           clusterRadius: '60px',
           clusterMaxSize: '28px',
+          maxScale: CLUSTER_MAX_SCALE,
           labelingInfo: [
             {
               deconflictionStrategy: 'none',
@@ -91,12 +109,17 @@ export default function SiteMap({ sites, apiKey, boundaryUrl }: { sites: Site[];
         zoom: 10,
         constraints: { snapToZoom: false },
       });
+      viewRef.current = view;
       await refresh(layer, sitesRef.current);
+      await view.when();
+      if (!cancelled) await fit(view, sitesRef.current);
     })();
     return () => {
       cancelled = true;
       view?.destroy();
       layerRef.current = null;
+      viewRef.current = null;
+      fittedKey.current = null;
     };
     // The map is created once; data updates go through applyEdits below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -104,7 +127,7 @@ export default function SiteMap({ sites, apiKey, boundaryUrl }: { sites: Site[];
 
   useEffect(() => {
     if (layerRef.current) void refresh(layerRef.current, sites);
-     
+    if (viewRef.current?.ready) void fit(viewRef.current, sites);
   }, [sites]);
 
   return (
