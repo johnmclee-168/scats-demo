@@ -1,0 +1,43 @@
+# Opt-in suites against the deployed demo (manual, or called after deploy-demo): "demo" = E2E-17,
+# E2E-18 plus the local/ui scenarios that work through the public interfaces; "cloud" = E2E-11..15
+# (Glue runs and Athena queries cost money).
+name: e2e-cloud
+on:
+  workflow_dispatch:
+    inputs:
+      suite: { type: choice, options: [demo, cloud], default: demo }
+  workflow_call:
+    inputs:
+      suite: { type: string, required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    environment: demo
+    permissions: { contents: read, id-token: write }
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "22", cache: npm, cache-dependency-path: e2e/package-lock.json }
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with: { role-to-assume: "${{ vars.AWS_ROLE_E2E }}", aws-region: ap-southeast-2 }
+      - name: Read demo endpoints from SSM
+        run: |
+          p() { aws ssm get-parameter --name "/scats-demo-demo/$1" --query Parameter.Value --output text; }
+          url=$(p web/url)
+          {
+            echo "E2E_TARGET=demo"; echo "E2E_WEB_URL=$url"; echo "E2E_SITE_API_URL=$url/api"; echo "E2E_INSIGHTS_API_URL=$url/api"
+            echo "E2E_COGNITO_DOMAIN=$(p auth/domain)"; echo "E2E_COGNITO_CLIENT_ID=$(p auth/e2e_client_id)"
+            echo "E2E_LAKE_BUCKET=$(p lake/bucket)"; echo "E2E_GLUE_JOB=$(p glue/job_name)"; echo "E2E_GATEWAY_INSTANCE_ID=$(p gateway/instance_id)"
+          } >> "$GITHUB_ENV"
+      - run: npm ci && npx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: npm run test:${{ inputs.suite }}
+        working-directory: e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "e2e-${{ inputs.suite }}-reports", path: e2e/reports, if-no-files-found: ignore }
