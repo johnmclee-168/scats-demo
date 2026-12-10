@@ -24,6 +24,12 @@ app:
     threshold: ${LINK_LOSS_THRESHOLD:PT30S}
     check-interval: ${LINK_CHECK_INTERVAL:PT5S}
 management:
+  cloudwatch:
+    metrics:
+      export:
+        enabled: ${CLOUDWATCH_METRICS_ENABLED:false}
+        namespace: scats-demo
+        step: 1m
   metrics:
     tags:
       application: ${spring.application.name}

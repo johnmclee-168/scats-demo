@@ -8,6 +8,9 @@ plugins {
 
 dependencies {
     implementation(project(":events"))
+    implementation("io.micrometer:micrometer-registry-cloudwatch2")
+    implementation(platform("software.amazon.awssdk:bom:2.32.33"))
+    implementation("software.amazon.awssdk:cloudwatch")
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.apache.kafka:kafka-streams")
