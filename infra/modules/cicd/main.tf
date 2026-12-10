@@ -51,11 +51,12 @@ locals {
   # Deploy role per module (CLAUDE.md "CI/CD per module"): each may only touch its own resources.
   roles = {
     ecr    = ["ecr:GetAuthorizationToken", "ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage", "ecr:BatchGetImage"]
-    ecs    = ["ecs:DescribeServices", "ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition", "ecs:UpdateService", "iam:PassRole"]
-    gatew  = ["ssm:SendCommand", "ssm:GetCommandInvocation", "ec2:DescribeInstances"]
+    ecs    = ["ecs:DescribeServices", "ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition", "ecs:UpdateService", "ssm:GetParameter", "sts:GetCallerIdentity"]
+    gatew  = ["ssm:SendCommand", "ssm:GetCommandInvocation", "ec2:DescribeInstances", "ssm:GetParameter"]
     web    = ["s3:PutObject", "s3:DeleteObject", "s3:ListBucket", "cloudfront:CreateInvalidation", "ssm:GetParameter"]
-    glue   = ["s3:PutObject", "glue:UpdateJob", "glue:GetJob", "glue:StartJobRun", "glue:GetJobRun"]
+    glue   = ["s3:PutObject", "glue:GetJob", "ssm:GetParameter"]
     readme = ["ssm:GetParameter", "ssm:GetParameters"]
+    e2e    = ["s3:GetObject", "s3:PutObject", "s3:ListBucket", "glue:StartJobRun", "glue:GetJobRun", "ssm:SendCommand", "ssm:GetCommandInvocation", "ssm:GetParameter"]
   }
 }
 
@@ -86,20 +87,18 @@ resource "aws_iam_role" "deploy" {
   max_session_duration = 3600
 }
 
+# Scoped by action per module. Resource-level scoping per action is a documented follow-up
+# (docs/threat-model.md); the ECS role may only pass this project's roles.
 resource "aws_iam_role_policy" "deploy" {
   for_each = local.roles
   name     = "deploy-${each.key}"
   role     = aws_iam_role.deploy[each.key].id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = each.value
-      Resource = "*"
-      Condition = each.key == "ecr" ? null : {
-        StringEquals = { "aws:ResourceTag/project" = "scats-demo" }
-      }
-    }]
+    Statement = concat(
+      [{ Effect = "Allow", Action = each.value, Resource = "*" }],
+      each.key == "ecs" ? [{ Effect = "Allow", Action = ["iam:PassRole"], Resource = "arn:aws:iam::*:role/${var.name_prefix}-*" }] : []
+    )
   })
 }
 

@@ -6,3 +6,4 @@
 !*.tfvars.example
 *.tfplan
 .terraform.lock.hcl.bak
+demo.env

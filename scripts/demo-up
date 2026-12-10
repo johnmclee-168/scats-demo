@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Stands up the AWS demo (ap-southeast-2) from scratch, idempotently:
+#   identity + Region check -> cost estimate -> ONE explicit approval -> state/budgets (bootstrap) ->
+#   cicd (ECR) -> build + push images (git SHA, arm64) -> network -> auth -> lake -> stream -> glue
+#   (+ bundle upload) -> athena -> apps -> gateway -> web (+ build, config.json) -> observability ->
+#   wait for services -> print URL and e2e exports.
+# Config (env or infra/envs/demo/demo.env, git-ignored): OWNER, ALERT_EMAILS (comma separated),
+# GITHUB_REPOSITORY (owner/repo), AWS_PROFILE. Set YES=1 to skip the prompt (CI only).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ROOT=$PWD
+[[ -f infra/envs/demo/demo.env ]] && source infra/envs/demo/demo.env
+REGION=ap-southeast-2
+export AWS_REGION=$REGION AWS_DEFAULT_REGION=$REGION
+PREFIX=scats-demo-demo
+: "${OWNER:?set OWNER}" "${ALERT_EMAILS:?set ALERT_EMAILS}" "${GITHUB_REPOSITORY:?set GITHUB_REPOSITORY}"
+for t in aws terraform docker npm; do command -v $t >/dev/null || { echo "missing $t" >&2; exit 1; }; done
+
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+ARN=$(aws sts get-caller-identity --query Arn --output text)
+TAG=$(git rev-parse --short=12 HEAD)
+[[ -z "$(git status --porcelain)" ]] || echo "WARNING: uncommitted changes are not part of image tag $TAG" >&2
+
+cat <<MSG
+John Lee SCATS Demo - demo-up
+  identity : $ARN
+  account  : (hidden)   region: $REGION   image tag: $TAG
+  estimate : about USD 0.15 per hour while up (docs/deployment.md), plus Glue runs on demand.
+  creates  : VPC, RDS, ECS, ALB, EC2 gateway, Kinesis, Firehose, Glue, Athena, Cognito, CloudFront, budgets.
+  remember : run scripts/demo-down when finished. Project cap USD 100 (CLAUDE.md).
+MSG
+if [[ "${YES:-}" != 1 ]]; then
+  read -r -p "Create or update these AWS resources now? Type 'yes' to continue: " answer
+  [[ "$answer" == yes ]] || { echo "cancelled"; exit 1; }
+fi
+
+STATE_BUCKET=scats-demo-tfstate-$ACCOUNT
+emails_hcl="[$(echo "$ALERT_EMAILS" | sed 's/[^,][^,]*/"&"/g')]"
+common=(-var "owner=$OWNER")
+
+if ! aws s3api head-bucket --bucket "$STATE_BUCKET" 2>/dev/null; then
+  echo "== bootstrap (state bucket + budgets, local state)"
+  terraform -chdir=infra/bootstrap init -input=false >/dev/null
+  terraform -chdir=infra/bootstrap apply -input=false -auto-approve "${common[@]}" -var "alert_emails=$emails_hcl"
+fi
+
+apply() { # component [extra -var args]
+  local comp=$1; shift
+  echo "== $comp"
+  terraform -chdir="infra/envs/demo/$comp" init -input=false -reconfigure -backend-config="bucket=$STATE_BUCKET" >/dev/null
+  terraform -chdir="infra/envs/demo/$comp" apply -input=false -auto-approve "${common[@]}" "$@"
+}
+ssm() { aws ssm get-parameter --name "/$PREFIX/$1" --query Parameter.Value --output text; }
+
+apply cicd -var "github_repository=$GITHUB_REPOSITORY"
+
+echo "== images ($TAG, linux/arm64)"
+for m in site-api insights-api simulator status-processor bridge arcgis-stub; do scripts/ci/push-image.sh "$m" "$TAG" >/dev/null && echo "   $m:$TAG"; done
+
+apply network
+apply auth
+apply lake
+apply stream
+apply glue
+echo "== glue bundle"
+scripts/ci/deploy-glue.sh "$TAG"
+LAKE=$(ssm lake/bucket)
+apply athena
+apply apps -var "image_tags={site_api=\"$TAG\",insights_api=\"$TAG\",arcgis_stub=\"$TAG\"}"
+apply gateway -var "image_tags={simulator=\"$TAG\",status_processor=\"$TAG\",bridge=\"$TAG\"}"
+apply web
+
+echo "== web build"
+scripts/ci/deploy-web.sh
+URL=$(ssm web/url); DOMAIN=$(ssm auth/domain)
+
+apply observability -var "alert_emails=$emails_hcl"
+
+echo "== waiting for API services"
+aws ecs wait services-stable --cluster "$(ssm apps/cluster_name)" --services site-api insights-api
+
+cat <<DONE
+
+Demo is up: $URL
+Sign in as viewer, operator or admin; passwords: aws ssm get-parameter --with-decryption --name /$PREFIX/auth/<user>-password
+For the demo/cloud e2e suites:
+  export E2E_TARGET=demo E2E_WEB_URL=$URL E2E_SITE_API_URL=$URL/api E2E_INSIGHTS_API_URL=$URL/api
+  export E2E_COGNITO_DOMAIN=$DOMAIN E2E_COGNITO_CLIENT_ID=$(ssm auth/e2e_client_id) E2E_LAKE_BUCKET=$LAKE
+  export E2E_GLUE_JOB=$(ssm glue/job_name) E2E_GATEWAY_INSTANCE_ID=$(ssm gateway/instance_id)
+  (cd e2e && npm run test:demo)
+Remember: scripts/demo-down when finished, then add the session to the spend log in docs/deployment.md.
+DONE

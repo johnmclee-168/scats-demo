@@ -1,7 +1,7 @@
 variable "script_version" {
-  description = "Git SHA of the uploaded Glue script and library."
+  description = "Folder of the active Glue bundle under glue/."
   type        = string
-  default     = "initial"
+  default     = "current"
 }
 
 data "aws_ssm_parameter" "lake_bucket" {

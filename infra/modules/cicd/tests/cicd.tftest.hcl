@@ -19,7 +19,7 @@ run "registry_and_deploy_roles" {
     error_message = "image tags must be immutable (git SHA promotion)"
   }
   assert {
-    condition     = length(aws_iam_role.deploy) == 6
+    condition     = length(aws_iam_role.deploy) == 7
     error_message = "one deploy role per module"
   }
 }

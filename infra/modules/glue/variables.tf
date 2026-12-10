@@ -22,9 +22,9 @@ variable "schema_dir" {
 }
 
 variable "script_version" {
-  description = "Git SHA of the uploaded job script and library (deploy uploads to glue/<sha>/)."
+  description = "Folder of the active job bundle under glue/ (deploys upload to glue/<sha>/ and glue/current/)."
   type        = string
-  default     = "initial"
+  default     = "current"
 }
 
 variable "workers" {
