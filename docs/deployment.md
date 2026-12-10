@@ -1,0 +1,107 @@
+# Deployment (draft)
+
+> John Lee SCATS Demo is a personal learning project using synthetic data. It is not affiliated with, endorsed by or connected to Transport for NSW. SCATS is a product of Transport for NSW.
+
+**Status: draft written in STAGE `spec`.** It's completed in STAGE `deploy-demo` with the real resources, the measured cost and the spend log. The decisions behind it are in [ADR-009](adr/ADR-009-aws-demo-hosting.md).
+
+## 1. Target architecture (AWS `demo`, `ap-southeast-2`)
+
+```mermaid
+flowchart LR
+  U[Browser] -->|HTTPS| CF[CloudFront\nPriceClass_All]
+  CF -->|static, OAC| S3W[(S3 web bucket)]
+  CF -->|/api/*, secret origin header| ALB[ALB\nCloudFront prefix list only]
+  ALB --> SA[site-api\nFargate ARM64]
+  ALB --> IA[insights-api\nFargate ARM64]
+  SA --> RDS[(RDS PostgreSQL 16\ndb.t4g.micro, private)]
+  IA --> RDS
+  IA --> ATH[Athena\n100 MB scan limit]
+  U -->|login| COG[Cognito]
+  subgraph GW[Region gateway EC2 t4g.small, Docker Compose]
+    SIM[simulator] --> K[(Kafka)]
+    K --> SP[status-processor]
+    K --> BR[bridge]
+  end
+  SP --> RDS
+  BR --> KDS[Kinesis\n1 shard] --> FH[Firehose] --> S3L[(S3 lake)]
+  S3L --> GL[Glue Flex\nmanual trigger] --> S3L
+  ATH --> S3L
+```
+
+## 2. Resources (sizes chosen for the USD $100 cap)
+
+| Component | Resource | Size / setting |
+| --- | --- | --- |
+| Network | VPC, 2 AZs; public subnets (ALB, Fargate, gateway); private subnets (RDS); **S3 gateway endpoint** | **No NAT gateway** |
+| Web | S3 (private) + CloudFront with OAC | Default certificate; `index.html` not cached, hashed assets immutable |
+| APIs | ECS cluster, 2 Fargate services | ARM64, 0.25 vCPU / 0.5 GB, 1 task each |
+| Load balancer | ALB | Ingress only from the CloudFront managed prefix list; secret header checked |
+| Database | RDS PostgreSQL 16 + PostGIS | `db.t4g.micro`, single-AZ, 20 GB gp3, no Performance Insights |
+| Gateway | EC2 | `t4g.small`, 20 GB gp3, SSM Session Manager, no inbound SSH |
+| Streaming | Kinesis Data Streams | Provisioned, 1 shard, 24 h retention |
+| Delivery | Firehose | 60 s / 5 MB buffer → S3 `raw/` |
+| Lake | S3 buckets (`lake`, `athena-results`) | Lifecycle 7 days on `raw/`, `quarantine/`, results |
+| ETL | Glue job (PySpark), Data Catalog, Schema Registry, Data Quality | 2 × G.1X, **Flex**, 10-minute timeout, manual trigger only |
+| Query | Athena workgroup | 100 MB bytes-scanned limit per query; encrypted results |
+| Identity | Cognito user pool | Groups `viewer`, `operator`, `admin`; resource-server scopes |
+| Secrets | SSM Parameter Store SecureString | DB password, test-user passwords |
+| Images | ECR, one repository per service | Lifecycle: keep the last 3 images |
+| Observability | CloudWatch | ≤ 3 dashboards; log retention 3 days; no Container Insights |
+| Cost guardrails | AWS Budgets | USD $100 project budget (alerts at 50/75/90% actual, 100% forecast); USD $5 daily budget |
+| State | S3 bucket for Terraform state (with locking) | Created once by `infra/bootstrap/`; kept between demos |
+
+All resources are tagged `project=scats-demo`, `env=demo`, `managed-by=terraform`, and `owner` (from tfvars, not committed). Terraform enforces the Region `ap-southeast-2` with a precondition.
+
+## 3. Cost estimate (to verify with the AWS Pricing Calculator for `ap-southeast-2` before the first apply)
+
+The figures below are **approximate** list prices for Sydney, used for planning only. The real numbers go into the spend log.
+
+| Item | Basis | ≈ USD per hour while up |
+| --- | --- | --- |
+| ALB | Hourly charge + minimal LCU | 0.03 |
+| Fargate (2 tasks, ARM64, 0.25 vCPU / 0.5 GB) | ~0.012 per task | 0.024 |
+| RDS `db.t4g.micro` + 20 GB gp3 | Instance + storage | 0.028 |
+| EC2 `t4g.small` + 20 GB gp3 | Instance + storage | 0.023 |
+| Kinesis, 1 shard | Shard-hour; PUT units negligible | 0.018 |
+| Public IPv4 (ALB × 2, gateway, 2 tasks) | ~0.005 each | 0.025 |
+| CloudFront, Cognito, S3, Firehose, CloudWatch | Free tier or negligible at demo volume | ~0.005 |
+| **Total while up** | | **≈ 0.15** (target < 0.20) |
+
+| Item | Basis | ≈ USD |
+| --- | --- | --- |
+| Glue Flex run (2 DPU, ~3 min) | DPU-hours × Flex rate | ~0.03–0.05 per run |
+| Athena | USD $5 per TB scanned; MB-scale queries | < 0.01 per session |
+| Between sessions | State bucket, ECR images, small S3 data | < 1 per month |
+
+**Planning scenario:** 10 sessions × 3 hours + 30 Glue runs + 2 months of storage ≈ **USD $8–12**. That leaves most of the USD $100 cap as margin for mistakes and the real demonstration.
+
+**Checkpoints** (from `CLAUDE.md`): stop and ask at USD $50 and at $75 cumulative; at $90, teardown only.
+
+## 4. Lifecycle
+
+| Script | Does | Notes |
+| --- | --- | --- |
+| `scripts/demo-up` | Checks the identity and Region → shows the cost estimate and remaining credit → **asks for approval** → applies Terraform per component → pushes images (git SHA) → deploys the services → uploads the web build → seeds the sites → starts the gateway → runs `test:demo` → prints the URL | Idempotent |
+| `scripts/demo-down` | Stops the gateway → destroys compute, streams, RDS (optional final snapshot), ALB, CloudFront → keeps the state bucket, ECR and optionally the lake data → **lists any resource still tagged `project=scats-demo`** with its likely cost | Idempotent |
+
+Order of Terraform components: `network` → `auth` → `lake` → `stream` → `glue` → `athena` → `apps` (RDS, ECS, ALB) → `gateway` → `web` → `observability`. Destroy runs in reverse.
+
+## 5. High-availability version (described, not built)
+
+For a production-like deployment, the changes would be:
+- Multi-AZ RDS;
+- at least 2 tasks per API across AZs, with autoscaling;
+- two gateways with Kafka replication (or MSK);
+- Kinesis on-demand or more shards;
+- private subnets with NAT or interface endpoints;
+- AWS WAF on CloudFront;
+- a custom domain with an ACM certificate in `us-east-1`;
+- longer log retention.
+
+At list prices this would cost several times more per hour, which is why it is described here rather than built.
+
+## 6. Spend log
+
+| Date | Session | Hours up | Glue runs | Actual cost (Cost Explorer) | Cumulative | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| — | — | — | — | — | USD $0.00 | Nothing deployed yet |
