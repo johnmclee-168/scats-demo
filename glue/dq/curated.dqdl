@@ -1,0 +1,9 @@
+# Glue Data Quality ruleset for curated detector intervals (docs/data-model.md, "Data-quality rules").
+Rules = [
+    IsComplete "detector_id",
+    IsComplete "interval_start",
+    ColumnValues "volume" >= 0,
+    ColumnValues "occupancy_pct" between -0.01 and 100.01,
+    IsUnique "detector_id,interval_start",
+    ColumnValues "quality_flag" in ["OK", "STUCK", "DEAD", "SUSPECT"]
+]
