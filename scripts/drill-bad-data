@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# bad-data drill against the deployed AWS demo (runs e2e-14-bad-data). Costs money (Glue runs, Kinesis, Athena):
+# it asks for confirmation unless YES=1. Needs AWS credentials and the E2E_* cloud variables.
+set -euo pipefail
+cd "$(dirname "$0")/../e2e"
+if [[ "${YES:-}" != 1 ]]; then
+  read -r -p "This drill runs Glue jobs and Athena queries in AWS (about USD $0.10-0.20). Continue? [y/N] " a
+  [[ "$a" == y || "$a" == Y ]] || { echo "cancelled"; exit 1; }
+fi
+E2E_CLOUD=1 E2E_TARGET=demo exec npx vitest run tests/cloud/e2e-14-bad-data.e2e.ts
