@@ -1,0 +1,232 @@
+openapi: 3.0.3
+info:
+  title: John Lee SCATS Demo - Site API
+  version: 0.1.0
+  description: >
+    Sites, live status, alerts, recent detector counts and operator notes for a synthetic
+    signal network. Personal learning project using synthetic data; not affiliated with,
+    endorsed by or connected to Transport for NSW. SCATS is a product of Transport for NSW.
+servers:
+  - url: http://localhost:8081
+security:
+  - oidc: []
+paths:
+  /v1/regions:
+    get:
+      summary: List regions with link state and site counts
+      responses:
+        "200": { description: Regions, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Region" } } } } }
+    post:
+      summary: Create a region (role admin)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CreateRegion" } } } }
+      responses:
+        "201": { description: Created }
+        "400": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v1/regions/{regionId}:
+    delete:
+      summary: Delete a region and its sites (role admin)
+      parameters: [ { $ref: "#/components/parameters/regionId" } ]
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/regions/{regionId}/health:
+    get:
+      summary: Region health - link state, sites by mode, open alerts
+      parameters: [ { $ref: "#/components/parameters/regionId" } ]
+      responses:
+        "200": { description: Health, content: { application/json: { schema: { $ref: "#/components/schemas/RegionHealth" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/sites:
+    get:
+      summary: Sites in a bounding box (keyset paginated)
+      parameters:
+        - { name: bbox, in: query, schema: { type: string, example: "150.9,-33.95,151.25,-33.75" }, description: "minLon,minLat,maxLon,maxLat (WGS84, at most 4 square degrees)" }
+        - { name: mode, in: query, schema: { $ref: "#/components/schemas/Mode" } }
+        - { name: regionId, in: query, schema: { type: string } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200": { description: A page of sites, content: { application/json: { schema: { $ref: "#/components/schemas/SitePage" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+    post:
+      summary: Create a site with approaches and detectors (role admin); LGA is enriched asynchronously
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CreateSite" } } } }
+      responses:
+        "201": { description: Created, headers: { ETag: { schema: { type: string } } }, content: { application/json: { schema: { $ref: "#/components/schemas/SiteDetail" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v1/sites/nearest:
+    get:
+      summary: Nearest sites to a point (KNN)
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number } }
+        - { name: lon, in: query, required: true, schema: { type: number } }
+        - { name: k, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 5 } }
+      responses:
+        "200": { description: Sites ordered by distance, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/SiteSummary" } } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+  /v1/sites/{siteId}:
+    get:
+      summary: Site detail with approaches and detectors
+      parameters: [ { $ref: "#/components/parameters/siteId" } ]
+      responses:
+        "200": { description: Site, headers: { ETag: { schema: { type: string } } }, content: { application/json: { schema: { $ref: "#/components/schemas/SiteDetail" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+    patch:
+      summary: Rename a site (role admin, optimistic locking with If-Match)
+      parameters:
+        - { $ref: "#/components/parameters/siteId" }
+        - { name: If-Match, in: header, required: true, schema: { type: string, example: '"0"' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, maxLength: 200 } } } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/SiteDetail" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "412": { $ref: "#/components/responses/Problem" }
+        "428": { $ref: "#/components/responses/Problem" }
+    delete:
+      summary: Delete a site (role admin)
+      parameters: [ { $ref: "#/components/parameters/siteId" } ]
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/sites/{siteId}/status:
+    get:
+      summary: Live status of a site
+      parameters: [ { $ref: "#/components/parameters/siteId" } ]
+      responses:
+        "200": { description: Status, content: { application/json: { schema: { $ref: "#/components/schemas/SiteStatus" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/sites/{siteId}/notes:
+    get:
+      summary: Notes on a site, newest first
+      parameters: [ { $ref: "#/components/parameters/siteId" } ]
+      responses:
+        "200": { description: Notes, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Note" } } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      summary: Add a note (scope notes:write and role operator); idempotent by Idempotency-Key
+      parameters:
+        - { $ref: "#/components/parameters/siteId" }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 2000 } } } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Note" } } } }
+        "200": { description: Replayed request - the original note, content: { application/json: { schema: { $ref: "#/components/schemas/Note" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { description: Missing scope or role }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v1/detectors/{detectorId}/counts:
+    get:
+      summary: Recent counts (last 48 h) with a rolling 15-minute average volume
+      parameters:
+        - { name: detectorId, in: path, required: true, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: interval, in: query, schema: { type: integer, enum: [60, 900], default: 60 } }
+      responses:
+        "200": { description: Counts, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/CountPoint" } } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/alerts:
+    get:
+      summary: Alerts, open by default
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [open, all], default: open } }
+        - { name: siteId, in: query, schema: { type: string } }
+        - { name: regionId, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000, default: 200 } }
+      responses:
+        "200": { description: Alerts, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Alert" } } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+components:
+  securitySchemes:
+    oidc: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    siteId: { name: siteId, in: path, required: true, schema: { type: string } }
+    regionId: { name: regionId, in: path, required: true, schema: { type: string } }
+  responses:
+    Problem:
+      description: RFC 9457 problem details
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  schemas:
+    Mode: { type: string, enum: [MASTERLINK, FLEXILINK, ISOLATED, FLASH] }
+    Problem:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        errors: { type: array, items: { type: object, properties: { field: { type: string }, message: { type: string } } } }
+    Region:
+      type: object
+      properties: { regionId: { type: string }, name: { type: string }, linkState: { type: string, enum: [UP, LINK_LOST] }, lastHeartbeatAt: { type: string, format: date-time, nullable: true }, siteCount: { type: integer } }
+    RegionHealth:
+      type: object
+      properties: { regionId: { type: string }, linkState: { type: string }, lastHeartbeatAt: { type: string, format: date-time, nullable: true }, sitesByMode: { type: object, additionalProperties: { type: integer } }, openAlerts: { type: integer } }
+    CreateRegion:
+      type: object
+      required: [regionId, name]
+      properties: { regionId: { type: string, pattern: "^[A-Za-z0-9-]{2,64}$" }, name: { type: string, maxLength: 200 } }
+    SiteSummary:
+      type: object
+      properties:
+        siteId: { type: string }
+        regionId: { type: string }
+        name: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+        lga: { type: string, nullable: true }
+        mode: { $ref: "#/components/schemas/Mode" }
+        modeSince: { type: string, format: date-time }
+        faultyDetectors: { type: integer }
+        openAlerts: { type: integer }
+        version: { type: integer, format: int64 }
+    SitePage:
+      type: object
+      properties: { items: { type: array, items: { $ref: "#/components/schemas/SiteSummary" } }, nextCursor: { type: string, nullable: true } }
+    SiteDetail:
+      type: object
+      properties:
+        site: { $ref: "#/components/schemas/SiteSummary" }
+        approaches:
+          type: array
+          items:
+            type: object
+            properties:
+              approachId: { type: string }
+              direction: { type: string, enum: [N, S, E, W] }
+              detectors: { type: array, items: { type: object, properties: { detectorId: { type: string }, strategic: { type: boolean } } } }
+    CreateSite:
+      type: object
+      required: [siteId, regionId, name, lat, lon, approaches]
+      properties:
+        siteId: { type: string }
+        regionId: { type: string }
+        name: { type: string }
+        lat: { type: number, minimum: -90, maximum: 90 }
+        lon: { type: number, minimum: -180, maximum: 180 }
+        approaches:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            required: [approachId, direction, detectors]
+            properties:
+              approachId: { type: string }
+              direction: { type: string, enum: [N, S, E, W] }
+              detectors: { type: array, minItems: 1, items: { type: object, required: [detectorId], properties: { detectorId: { type: string }, strategic: { type: boolean } } } }
+    SiteStatus:
+      type: object
+      properties: { siteId: { type: string }, mode: { $ref: "#/components/schemas/Mode" }, modeSince: { type: string, format: date-time }, lastEventTime: { type: string, format: date-time }, lastHeartbeatAt: { type: string, format: date-time, nullable: true }, faultyDetectors: { type: integer } }
+    CountPoint:
+      type: object
+      properties: { intervalStart: { type: string, format: date-time }, intervalSeconds: { type: integer }, volume: { type: integer }, occupancyPct: { type: number }, ds: { type: number, nullable: true }, qualityFlag: { type: string }, rollingAvgVolume: { type: number } }
+    Alert:
+      type: object
+      properties: { alertId: { type: string, format: uuid }, siteId: { type: string }, type: { type: string }, severity: { type: string }, detail: { type: string, nullable: true }, openedAt: { type: string, format: date-time }, closedAt: { type: string, format: date-time, nullable: true } }
+    Note:
+      type: object
+      properties: { noteId: { type: string, format: uuid }, siteId: { type: string }, authorSub: { type: string }, text: { type: string }, createdAt: { type: string, format: date-time } }
