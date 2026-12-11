@@ -52,6 +52,8 @@ Every domain rule in `CLAUDE.md` has at least one unit test named after it, and 
 | E2E-16 | local (optional) | GraphQL corridor query → DB call count constant as the site count grows | FR-14 |
 | E2E-17 | demo | **Deployment smoke:** HTTPS via CloudFront; Cognito login; map and table show live sites; `/api/*` healthy; direct ALB access rejected | FR-13, NFR-05, NFR-08 |
 | E2E-18 | demo | **Live drill on AWS:** link loss on the gateway → `FLEXILINK` in the demo UI within 60 s → recovery → counts in Athena after the next Glue run | FR-02, FR-12, FR-13, NFR-01 |
+| E2E-19 | local | **Alert acknowledgement:** a controller FLASH opens a `MODE_CHANGE` alert; viewer 403, anonymous 401; operator acknowledges with a comment; a second acknowledgement (admin) returns the first unchanged and writes one audit record only; unknown id 404, bad id 400; MASTERLINK closes the alert and keeps the acknowledgement; notes carry the author name | FR-16, NFR-05 |
+| E2E-20 | ui | **Operator functions:** degraded-only filter on map and table, region health row, site details (approaches, counts), add a note, acknowledge an alert; axe clean with the panels open; a viewer sees no write controls | FR-16, NFR-06 |
 
 **Rules for all scenarios:**
 - Black box only: database queries are read-only assertions.
@@ -77,11 +79,12 @@ Every domain rule in `CLAUDE.md` has at least one unit test named after it, and 
 | FR-11 Auth | site-api / insights-api unit (scopes) | E2E-01, E2E-06 |
 | FR-12 Drills | — | E2E-04, E2E-13, E2E-14, E2E-18 |
 | FR-13 AWS deployment | Terraform tests | E2E-17, E2E-18 |
+| FR-16 Operator functions | site-api unit + integration (acknowledgement, audit), web unit (panels, filter, roles) | E2E-19, E2E-20 |
 | NFR-01 Freshness 60 s | — | E2E-03, E2E-18 |
 | NFR-02 p95 < 200 ms | — | `npm run test:perf` (tests/perf): p95 14.9 ms, p99 19.4 ms, 10 users, locally on 2026-12-10 |
 | NFR-04 Correctness | status-processor, glue unit | E2E-05, E2E-06, E2E-13 |
-| NFR-05 Security | unit (scopes) | E2E-01, E2E-17 |
-| NFR-06 Accessibility | web unit (axe on components) | E2E-09, E2E-10 |
+| NFR-05 Security | unit (scopes) | E2E-01, E2E-17, E2E-19 |
+| NFR-06 Accessibility | web unit (axe on components) | E2E-09, E2E-10, E2E-20 |
 | NFR-07 Cost | — | Spend log in `deployment.md`; `demo-down` resource check |
 | NFR-08 Region | Terraform Region precondition test | E2E-17 |
 | NFR-09 Testability | coverage gates in CI | — |

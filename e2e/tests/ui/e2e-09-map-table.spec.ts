@@ -15,13 +15,13 @@ test('E2E-09 map and table show the same sites with text statuses', async ({ pag
   expect(expected).toBe(40);
 
   await signIn(page, 'viewer');
-  await page.getByLabel('Region').selectOption('R01');
+  await page.getByLabel('Region', { exact: true }).selectOption('R01');
   await expect(page.getByTestId('site-map')).toHaveAttribute('data-site-count', String(expected), { timeout: 30_000 });
 
   await page.getByRole('tab', { name: 'Table' }).click();
   const rows = page.getByTestId('site-table').locator('tbody tr');
   await expect(rows).toHaveCount(expected);
-  await expect(page.getByText(`${expected} of ${expected} sites`)).toBeVisible();
+  await expect(page.getByTestId('site-table').getByText(`${expected} of ${expected} sites`)).toBeVisible();
 
   // Every row shows its mode as text, matching the API.
   for (const s of api.body.items.slice(0, 10)) {
@@ -45,7 +45,7 @@ test('E2E-09 a link-lost site is shown as FLEXILINK text in the table and announ
   try {
     await publish('Heartbeat', [heartbeat(site, net.regionId, 1)]);
     await signIn(page, 'viewer');
-    await page.getByLabel('Region').selectOption(net.regionId);
+    await page.getByLabel('Region', { exact: true }).selectOption(net.regionId);
     await page.getByRole('tab', { name: 'Table' }).click();
     await expect(page.locator(`tr[data-site-id="${site}"] td[data-mode]`)).toContainText('MASTERLINK');
 

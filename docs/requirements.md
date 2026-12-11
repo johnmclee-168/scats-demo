@@ -39,6 +39,7 @@ The end goal is a short-lived demonstration environment in AWS (`ap-southeast-2`
 | FR-12 | Three **drills** can be run on demand: region link loss, replay of 2 hours of events, and bad data. |
 | FR-13 | The whole stack can be **deployed to AWS** with `scripts/demo-up` and removed with `scripts/demo-down`. |
 | FR-14 *(optional)* | A GraphQL endpoint for corridors, with the N+1 problem shown and then fixed with batching. |
+| FR-16 | **Operator functions in the web UI:** filter the map and table to degraded sites (or one mode); region health (link state, heartbeat age, sites per mode, open alerts); site details (approaches, detectors, 48 h counts chart with a text equivalent); operator notes (add and list, idempotent); **acknowledge an alert** with an optional comment (role operator + scope `notes:write`, first acknowledgement wins, audited; it does not close the alert). |
 | FR-15 *(optional)* | "Ask the data": a natural-language question selects one of the existing query templates (Bedrock). It never writes free SQL. |
 
 ## Non-functional requirements

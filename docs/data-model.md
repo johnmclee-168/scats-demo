@@ -100,6 +100,8 @@ Indexes: GiST on `geom`; B-tree on `region_id`; partial index on `lga_checked_at
 | `severity` | text | `INFO`, `WARN` or `CRITICAL` |
 | `opened_at` | timestamptz | not null |
 | `closed_at` | timestamptz | nullable |
+| `acknowledged_at`, `acknowledged_by`, `acknowledged_by_sub` | timestamptz, text, text | nullable; set once by the first operator acknowledgement (V4); acknowledging does not close the alert |
+| `ack_comment` | text | nullable, at most 500 characters |
 
 - **Partial index** on `(site_id)` `WHERE closed_at IS NULL` (open alerts).
 - A unique partial index on `(site_id, type)` `WHERE closed_at IS NULL`, so only one open alert of each type per site.
@@ -111,6 +113,7 @@ Indexes: GiST on `geom`; B-tree on `region_id`; partial index on `lga_checked_at
 | `site_id` | text | FK → site |
 | `idempotency_key` | text | **unique**; repeated requests return the original note |
 | `author_sub` | text | the token subject (`sub`); not null |
+| `author_name` | text | display name at the time of writing (V4); null for older notes |
 | `text` | text | 1–2,000 characters |
 | `created_at` | timestamptz | not null |
 

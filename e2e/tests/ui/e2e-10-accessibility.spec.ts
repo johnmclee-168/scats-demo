@@ -25,9 +25,11 @@ test('E2E-10 keyboard navigation and WCAG 2.2 AA scan', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.locator('#main')).toBeFocused();
 
-  // Tab to the region filter, then to the selected tab; arrow keys switch views.
+  // Tab to the region filter, the mode filter, then to the selected tab; arrow keys switch views.
   await page.keyboard.press('Tab');
-  await expect(page.getByLabel('Region')).toBeFocused();
+  await expect(page.getByLabel('Region', { exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Mode', { exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('tab', { name: 'Map' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
