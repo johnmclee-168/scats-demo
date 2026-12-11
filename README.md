@@ -275,6 +275,12 @@ Manual control commands (for example putting a site into ISOLATED for maintenanc
 | `./demo_signal_injection.sh restore` | Recovery after an interrupted run: every seeded site back to MASTERLINK |
 | `./demo_local.sh down` | Stops everything (`WIPE=1` also deletes the database volume); `colima stop` stops the Docker VM |
 
+## CI/CD and deployment approval
+
+- **Every push to any branch** runs the GitHub Actions workflow of each module whose files changed (lint → unit tests → integration tests → build), plus `e2e` and `security`. Pull requests from forks also run them.
+- **Deployment is a manual step.** While the repository variable `DEMO_ENABLED` is `true`, each changed module's `deploy-demo` job waits in the GitHub `demo` environment until a reviewer opens the run and chooses **Review deployments → Approve and deploy**. Nothing reaches AWS without that approval, and pull requests never deploy.
+- The infrastructure itself is created by `scripts/demo-up` from an operator machine, not by CI. See [docs/deployment.md](docs/deployment.md).
+
 ## Status
 
 | STAGE | Status |
