@@ -54,7 +54,7 @@ All resources are tagged `project=scats-demo`, `env=demo`, `managed-by=terraform
 
 ## 3. Cost estimate (to verify with the AWS Pricing Calculator for `ap-southeast-2` before the first apply)
 
-The figures below are **approximate** list prices for Sydney, used for planning only. The real numbers go into the spend log.
+The figures below are **approximate** list prices for Sydney, used for planning only. [aws-readiness.md](aws-readiness.md) re-checks them against the AWS Price List API (2026-12-11: about USD 0.16 to 0.18 per hour, mainly because Firehose bills each record in 5 KB increments). The real numbers go into the spend log.
 
 | Item | Basis | ≈ USD per hour while up |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ The figures below are **approximate** list prices for Sydney, used for planning 
 
 ### Prerequisites (once)
 1. AWS CLI v2, Terraform ≥ 1.10, Docker, Node.js 20+, JDK 21 (`brew install awscli terraform`).
-2. An AWS SSO profile for a sandbox account in `ap-southeast-2` (`aws sso login --profile <name>`; `export AWS_PROFILE=<name>`).
+2. A named AWS CLI profile signed in through the browser in `ap-southeast-2` (`aws configure set region ap-southeast-2 --profile <name>`, `aws login --region ap-southeast-2 --profile <name>`; `export AWS_PROFILE=<name>`). No access keys. Full steps and the verified cost estimate: [aws-readiness.md](aws-readiness.md).
 3. `infra/envs/demo/demo.env` (git-ignored):
    ```bash
    OWNER=your-name
@@ -99,7 +99,7 @@ The figures below are **approximate** list prices for Sydney, used for planning 
 | `scripts/ci/*.sh` | Per-module deploys used by both `demo-up` and CI: `push-image`, `deploy-ecs` (new revision → steady state → readiness → **rollback**), `deploy-gateway` (SSM → `up.sh` → readiness → **rollback**), `deploy-web`, `deploy-glue` | One implementation for local and CI |
 
 ### CI/CD
-- Each module's workflow (on `main`, when `DEMO_ENABLED=true`, after approval in the `demo` environment) pushes its image and deploys **only that module**.
+- Each module's workflow runs its CI on a push to **any branch**. Its deploy job runs only while `DEMO_ENABLED=true`, never on pull requests, and **waits for a manual approval** in the GitHub `demo` environment (Actions run → *Review deployments* → *Approve and deploy*). Once approved it pushes the module's image and deploys **only that module**. An unapproved deploy simply stays waiting and never touches AWS.
 - `deploy-demo.yml` (manual) deploys every module at one commit, then runs `e2e-cloud.yml` with the `demo` suite.
 - **Terraform is applied from the operator's machine by `demo-up`, not from CI**: a CI role able to create IAM roles would be the most powerful credential in the project; CI runs `fmt`, `validate` and `terraform test` only.
 
@@ -125,3 +125,4 @@ At list prices this would cost several times more per hour, which is why it is d
 | Date | Session | Hours up | Glue runs | Actual cost (Cost Explorer) | Cumulative | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | — | — | — | — | — | USD $0.00 | Nothing deployed yet |
+| 2026-12-11 | Bootstrap: state bucket + 2 budgets | 0 | 0 | ~USD $0 (first two budgets free; bucket holds a few KB) | USD $0.00 | Free plan, USD $100 credits; upgrading to Paid for Kinesis/Firehose |

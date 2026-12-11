@@ -1,10 +1,10 @@
-# End-to-end tests on every PR: unit tests for the e2e helpers, then the local and ui suites
+# End-to-end tests on every branch push (and fork PRs): unit tests for the e2e helpers, then the local and ui suites
 # against the full Docker Compose stack started in the runner. Reports are uploaded as artifacts.
 name: e2e
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: ["**"] # every branch
   workflow_dispatch:
 
 permissions:
@@ -16,6 +16,9 @@ concurrency:
 
 jobs:
   helpers:
+    # A push to any branch already runs this; on a pull request from the same repository, skip the
+    # duplicate run (it would show the same results). Pull requests from forks still run here.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/_node-module.yml
     with: { path: e2e }
 

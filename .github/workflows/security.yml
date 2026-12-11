@@ -1,11 +1,11 @@
-# Security checks: CodeQL SAST (Java, JavaScript/TypeScript, Python) on PRs, main and weekly, and
+# Security checks: CodeQL SAST (Java, JavaScript/TypeScript, Python) on every branch push, fork PRs and weekly, and
 # dependency review on PRs (fails on high-severity vulnerable or disallowed-licence dependencies).
 # Secret scanning and push protection are enabled in the GitHub repository settings.
 name: security
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: ["**"] # every branch
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
@@ -19,8 +19,12 @@ concurrency:
 
 jobs:
   codeql:
+    # A push to any branch already runs this; on a pull request from the same repository, skip the
+    # duplicate run (it would show the same results). Pull requests from forks still run here.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     permissions:
+      actions: read # CodeQL reads the workflow run it belongs to
       contents: read
       security-events: write
     strategy:
@@ -38,8 +42,9 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.language == 'java-kotlin' && 'manual' || 'none' }}
+      # CodeQL traces the compiler, so compilation must really run: no build cache, rerun every task.
       - if: matrix.language == 'java-kotlin'
-        run: ./gradlew --no-daemon compileJava
+        run: ./gradlew --no-daemon --no-build-cache --rerun-tasks compileJava
       - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: /language:${{ matrix.language }}

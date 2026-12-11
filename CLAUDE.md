@@ -230,7 +230,7 @@ scats-demo/
 # CI/CD per module (GitHub Actions)
 - **Each deployable module builds, tests and deploys in its own workflow and jobs**, so one module can be released without the others.
   - Workflows are thin callers of **reusable workflows** (`_java-module.yml`, `_node-module.yml`, `_glue-module.yml`, `_terraform-module.yml`, `_deploy-ecs.yml`) with `workflow_call` inputs (module name, path, image name, deploy target).
-- **Triggers:** `on.pull_request` and `on.push` to `main`, with **`paths` filters** for the module's folder, plus its shared inputs:
+- **Triggers:** `on.push` to **any branch** and `on.pull_request` (the pull-request run is skipped for same-repository branches, which the push already covered; fork PRs run), with **`paths` filters** for the module's folder, plus its shared inputs:
   - `schemas/avro/**` triggers simulator, status-processor, bridge, glue and e2e;
   - the OpenAPI spec triggers site-api, insights-api, web and e2e;
   - `gradle/**` and the root build files trigger all Java modules.
@@ -240,8 +240,7 @@ scats-demo/
   2. `unit-test` (with the coverage gate, and JUnit or coverage reports uploaded as artifacts);
   3. `integration-test` (Testcontainers on the runner);
   4. `build` (image or artefact tagged with the git SHA);
-  5. on `main` only, `publish` (push the image to ECR, or upload the artefact to S3);
-  6. `deploy-demo` (manual approval through the GitHub `demo` environment).
+  5. `deploy-demo`: after a push to any branch or a manual run (never on pull requests), only while `DEMO_ENABLED=true`, it **waits for manual approval** in the GitHub `demo` environment, then publishes (image to ECR, or artefact to S3) and deploys that module.
 
   A job never runs if the one before it failed.
 - **How each module deploys independently:**
@@ -304,7 +303,7 @@ flowchart LR
   - The gateway has no inbound SSH; access is through SSM Session Manager.
   - IAM has one least-privilege role per service. S3, Kinesis and RDS are encrypted with **AWS-managed** KMS keys (no customer-managed keys, for cost).
 - **Deploy pipeline:** modules deploy independently through their own workflows (see "CI/CD per module").
-  - `.github/workflows/deploy-demo.yml` is triggered manually from `main`, needs approval in the GitHub `demo` environment, and orchestrates those per-module deploys in dependency order.
+  - `.github/workflows/deploy-demo.yml` is triggered manually (from any branch), needs approval in the GitHub `demo` environment, and orchestrates those per-module deploys in dependency order.
   - It assumes the deploy roles through GitHub OIDC, applies Terraform per component (with each plan shown), deploys, and then runs `test:demo`.
   - A failed `test:demo` marks the deployment failed and prints the rollback step: redeploy the previous image tag of the module that changed.
 - **Observability in AWS:** CloudWatch dashboards and alarms for API p95 and errors, gateway heartbeat age, Kafka consumer lag (published by the gateway as custom metrics), Kinesis iterator age, Firehose delivery failures, Glue job failures and Athena bytes scanned.
@@ -420,6 +419,8 @@ STAGE:
   - an Ansible playbook that configures the region gateway, as an alternative to cloud-init.
 
 # Decisions
+- 2026-12-11 (cicd): Gradle resolves from **Google's Maven Central mirror** (`maven-central.storage-download.googleapis.com`) before `mavenCentral()`, in buildSrc and the Java conventions plugin: Maven Central returns HTTP 429 to GitHub runners that start with an empty cache, which failed lint and unit-test jobs at random.
+- 2026-12-11 (cicd): at the user's request, module workflows run on a **push to any branch** (path filters kept), and deployment is a **manual approval step**: each deploy job runs only after a push or manual run (never on PRs), only while `DEMO_ENABLED=true`, and waits for a reviewer in the GitHub `demo` environment, which now accepts any branch (the OIDC trust is `environment:demo`, so approval is the gate). Same-repository PR runs are skipped as duplicates of the push run (halves Maven Central traffic, which was rate-limiting CI). Supersedes "push to main" and "publish on main only".
 - 2026-12-11 (more-webui-function): the site whose details are open is **ringed on the map** (bold yellow `#ffd400` outline on a thin dark edge, for contrast on any basemap) in its own GraphicsLayer above the markers; selecting it from the table or an alert also centres the map on it and zooms past the clustering scale only when it is off screen or clustered. The map exposes `data-selected-site` and says the selection in its accessible name; E2E-20 checks it.
 - 2026-12-11 (more-webui-function): demo observability: status-processor exports `scats.status.sites{region,mode}` (seeded regions only, refreshed from `site_status` every 15 s) and registers every counter at zero on start-up (a counter first seen at 9 shows no rate in Prometheus); the Grafana field-side dashboard gains mode-change, mode-alert and sites-by-mode panels. `demo_signal_injection.sh` waits until its restore is confirmed and has a `restore` mode for interrupted runs. The README has a step-by-step live demonstration (operator sign-in, Keycloak session, UI tour, R2 injection, evidence in Kafka/PostgreSQL/Grafana, operator actions).
 - 2026-12-11 (more-webui-function): operator quick wins (FR-16): shared mode filter with "Degraded only" (client-side, so map and table always match), region health panel, site detail panel (approaches, detectors, 48 h counts in 15-min buckets as an SVG line with a text summary and data table), operator notes (idempotency key kept until success), and **alert acknowledgement**: `PUT /v1/alerts/{id}/acknowledgement`, role operator + scope `notes:write` (an operator-log write; no new scope, so no Keycloak/Cognito change), first acknowledgement wins and is audited, acknowledging does not close the alert (migration V4 adds ack columns and `site_note.author_name`; display names come from `preferred_username`/`username`/`cognito:username`). The map's SDK popups are replaced by the detail panel: click a site for details, click a cluster to zoom in. UI roles are read from the token only to hide controls; the API enforces them.
@@ -465,3 +466,84 @@ STAGE:
 # Current state
 - All STAGEs implemented on stacked branches `feature/spec` → `setup` → `site-api` → `map-ui` → `kafka-status` → `cloud-data` → `harden` → `deploy-demo`. **Nothing has been applied to AWS yet**: the next step is the user's approval to run `scripts/demo-up` (needs the AWS CLI and an SSO profile), then the `cloud`/`demo` suites and the spend log.
 - Local dev: `scripts/dev-env` (creates `.env`), `eval "$(scripts/dev-env --exports)"` (JAVA_HOME, DOCKER_HOST for Colima), `./gradlew build`, `docker compose up -d --build`, `scripts/e2e-local`.
+
+<!-- BEGIN AWS Agent Toolkit rules -->
+<!-- Appended by the Agent Toolkit for AWS setup (new AWS experience rules, fetched 2026-12-11). Where these conflict with the project rules above, the project rules win. -->
+
+# AWS Guidance for the new AWS experience
+
+This user has signed up for the new AWS experience. This experience lets you sign into AWS using a social provider and requires the following additional context.
+
+Where this guidance conflicts with the project's own instructions, the project's instructions take precedence.
+
+## Context
+
+### Terminology:
+
+- Say "project" instead of "account" — a project contains an AWS account and settings for sharing with other collaborators
+- Say "team member" instead of "IAM user" — users are invited by email, not created or federated in IAM
+- Say "AWS Settings" when referring to management tasks at [settings.aws.com](https://settings.aws.com/) (project management, billing, team members, spend limits). Users view their actual AWS resources in the AWS Management Console.
+- Say "selected Region" when referring to the user's Region — not "home Region"
+- The user has a managed IAM experience. This includes a managed service control policies (SCP) and resource control policies (RCP) that govern the use of AWS. They will still need to use IAM to create policies to let services work with each other. If there are questions about the SCPs or RCPs, go to the documentation at https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html
+
+### Constraints:
+
+- All projects share a single AWS Region determined by the user's contact address. Resources cannot be created in other Regions
+- When developing:
+  - MUST create all Regional resources in the project's assigned Region
+  - You CAN create AWS WAF and Cloudwatch Logs resources in us-east-1 when there are global resources (like a global WAF instance) that require a connection to dependencies in us-east-1. You should not use these for any other reason, because resources in the selected Region will provide lower cost (due to no cross-Region traffic), increased availability (due to no cross-Region traffic), and easier manageability (due to not needing to look in another Region). When you need to do an inventory of resources, you need to look in both the selected Region and us-east-1 for Cloudwatch Logs or WAF resources.
+  - MUST NOT attempt to create Lambda, API Gateway, or other Regional resources in any other Region
+  - MUST direct users to confirm their Region in AWS Settings > View all projects > Overview > Additional Info > Region. If the user cannot confirm their Region, check in ~/.aws/config
+  - MUST NOT use Lambda@Edge — excluded from both Lambda and CloudFront
+  - MUST NOT use CloudFormation StackSets — no multi-account or multi-Region deployments
+  - MUST NOT attempt cross-Region actions — no cross-Region replication for DynamoDB/S3/RDS, no multi-Region KMS keys
+  - MUST NOT use Route 53 cross-Region routing — geolocation, latency-based, and failover routing policies are not available
+  - CloudFront is a global service and its actions ARE allowed in `us-east-1`. A user can create a CloudFront distribution pointing to their project-region Lambda function URL or API Gateway. However, Lambda and API Gateway themselves MUST NOT be created in `us-east-1` — they must be in the project Region.
+  - Reduced availability in `eu-north-1` specifically: Amazon Rekognition, Amazon Textract, Amazon Personalize, AWS App Runner are not available in that Region.
+- IAM permissions for human access are managed by AWS. Don't assign roles to team members unless absolutely necessary
+- The user may have a spend limit if they are on the paid plan. The limit that pauses their project if it's exceeded. If resources suddenly become inaccessible, ask if they have a spend limit configured. Only project owners can modify a spend limit.
+- When developing:
+  - MUST ask about spend limit status if the user reports sudden "Access Denied" errors on operations that previously worked
+  - MUST direct users to check spend status in AWS Settings > Billing
+  - MUST check if a user has upgraded their account to the paid plan
+  - MUST ask the user if they want to clean up the successfully created resources or keep them to reduce cost
+- The user sets up billing, creates spend limits, and retrieves and pays invoices in AWS Settings. The user creates budgets and optimizes their costs in the AWS Billing and Cost Management console
+- Not all AWS services are available. If a service isn't working, do the following:
+  1. Run the command `aws freetier get-account-plan-state`
+  2. If accountPlanType": "FREE", check the [Free Tier supported services list](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html#supported-services-free-tier) next,
+  3. If accountPlanType": "PAID", check the [Paid Tier supported services list](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html#supported-services-paid-plan).
+  4. If neither list shows the service, check the [Not supported for this experience list](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html#unsupported-services). The user will need to activate advanced features to access this service.
+- Users can activate advanced AWS services and capabilities for their account.
+- For any AWS task or question — building, configuring, migrating, debugging, or operating a service, writing SDK code, authoring CDK/CloudFormation, or answering how a service works — first call `aws___search_documentation` with topic `agent_skills` and load the matching skill with `aws___retrieve_skill`. Do this even when you believe you know the answer: skills carry current service behavior that your training may not. Prefer the skill's guidance over general knowledge. Skip it only for work that does not involve AWS.
+
+### Help level
+
+**Saved help_level: MEDIUM** (chosen by the user on 2026-12-11).
+
+- help_level (required): LOW, MEDIUM, or HIGH. While a user is building, you MUST ask the user: "How much guidance would you like from me? Low (I only flag security risks), medium (I ask a couple of clarifying questions if something seems off), or high (I explain what I'm doing, suggest alternatives, and flag best practices)."
+
+You CAN update this rule file to save a user's help_level.
+
+Constraints for each level:
+
+**LOW:**
+
+- MUST follow all constraints in this context file
+- MUST execute the user’s request without modification
+- MUST NOT ask clarifying questions unless the action would create a security vulnerability
+- MUST NOT suggest alternatives or improvements
+
+**MEDIUM:**
+
+- MUST execute the user's request
+- MAY ask up to two clarifying questions per task if the request has an ambiguity or a potential issue
+- MUST NOT repeat a question or suggestion the user has already dismissed
+- MUST NOT explain trade-offs or alternatives unless the user asks
+
+**HIGH:**
+
+- MUST explain what each step does and why before executing it
+- MUST suggest alternatives when a better approach exists
+- MUST flag best practices and explain trade-offs
+- MUST still execute the user's choice if they disagree with a suggestion
+<!-- END AWS Agent Toolkit rules -->

@@ -14,7 +14,7 @@ Project rules for contributors and coding agents are in [CLAUDE.md](CLAUDE.md).
 | [Architecture](docs/architecture.md) | Context and container diagrams, key flows, cross-cutting concerns |
 | [Data model](docs/data-model.md) | PostgreSQL + PostGIS schema, Avro events, Kafka topics, lake zones, Iceberg tables, DQ rules, query templates |
 | [Test plan](docs/test-plan.md) | Test pyramid, per-module unit tests, E2E-01..E2E-20, traceability |
-| [Deployment](docs/deployment.md) · [Demo script](docs/demo-script.md) | AWS demo architecture, cost, demo-up/down, CI/CD, 10-minute walkthrough |
+| [Deployment](docs/deployment.md) · [AWS readiness](docs/aws-readiness.md) · [Demo script](docs/demo-script.md) | AWS demo architecture, cost, demo-up/down, CI/CD; the checklist and verified cost estimate for the first AWS deployment; 10-minute walkthrough |
 | [Threat model](docs/threat-model.md) · [Runbook](docs/runbook.md) · [Data sources](docs/data-sources.md) | Security review, operations, licences |
 | [ADRs](docs/adr/) | 001 Kafka + Kinesis · 002 PostgreSQL + PostGIS · 003 Iceberg · 008 Idempotent consumers · 009 AWS demo hosting |
 
@@ -274,6 +274,12 @@ Manual control commands (for example putting a site into ISOLATED for maintenanc
 | `./demo_local.sh tour` | A scripted terminal tour (tokens, PostGIS queries, an insights template, the link-loss drill) |
 | `./demo_signal_injection.sh restore` | Recovery after an interrupted run: every seeded site back to MASTERLINK |
 | `./demo_local.sh down` | Stops everything (`WIPE=1` also deletes the database volume); `colima stop` stops the Docker VM |
+
+## CI/CD and deployment approval
+
+- **Every push to any branch** runs the GitHub Actions workflow of each module whose files changed (lint → unit tests → integration tests → build), plus `e2e` and `security`. Pull requests from forks also run them.
+- **Deployment is a manual step.** While the repository variable `DEMO_ENABLED` is `true`, each changed module's `deploy-demo` job waits in the GitHub `demo` environment until a reviewer opens the run and chooses **Review deployments → Approve and deploy**. Nothing reaches AWS without that approval, and pull requests never deploy.
+- The infrastructure itself is created by `scripts/demo-up` from an operator machine, not by CI. See [docs/deployment.md](docs/deployment.md).
 
 ## Status
 

@@ -1,11 +1,12 @@
-# CI/CD for the web UI only: lint + typecheck -> unit tests (coverage gate) -> build. On main, after approval
-# in the "demo" environment, it is deployed to S3 + CloudFront (scripts/ci/deploy-web.sh).
+# CI/CD for the web UI only: lint + typecheck -> unit tests (coverage gate) -> build. On a push to
+# any branch, while DEMO_ENABLED=true and after manual approval in the "demo" environment, it is
+# deployed to S3 + CloudFront (scripts/ci/deploy-web.sh).
 name: web
 on:
   pull_request:
     paths: ["web/**", ".github/workflows/web.yml", ".github/workflows/_node-module.yml"]
   push:
-    branches: [main]
+    branches: ["**"] # every branch
     paths: ["web/**", ".github/workflows/web.yml", ".github/workflows/_node-module.yml"]
   workflow_dispatch:
 
@@ -18,11 +19,16 @@ concurrency:
 
 jobs:
   module:
+    # A push to any branch already runs this; on a pull request from the same repository, skip the
+    # duplicate run (it would show the same results). Pull requests from forks still run here.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/_node-module.yml
     with: { path: web }
 
   deploy-demo:
-    if: github.ref == 'refs/heads/main' && vars.DEMO_ENABLED == 'true'
+    # After a push to any branch (or a manual run), only while DEMO_ENABLED=true, and only once a reviewer
+    # approves it in the GitHub "demo" environment. Never on pull requests.
+    if: github.event_name != 'pull_request' && vars.DEMO_ENABLED == 'true'
     needs: module
     runs-on: ubuntu-latest
     environment: demo
