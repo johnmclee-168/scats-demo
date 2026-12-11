@@ -1,6 +1,7 @@
 package dev.johnlee.scatsdemo.siteapi.app;
 
 import dev.johnlee.scatsdemo.siteapi.domain.ConflictException;
+import dev.johnlee.scatsdemo.siteapi.domain.Models.Actor;
 import dev.johnlee.scatsdemo.siteapi.domain.Models.Note;
 import dev.johnlee.scatsdemo.siteapi.domain.Models.NoteResult;
 import dev.johnlee.scatsdemo.siteapi.domain.NotFoundException;
@@ -32,7 +33,7 @@ public class NoteService {
   }
 
   @Transactional
-  public NoteResult add(String siteId, String idempotencyKey, String text, String authorSub) {
+  public NoteResult add(String siteId, String idempotencyKey, String text, Actor author) {
     String key = NoteText.idempotencyKey(idempotencyKey);
     String body = NoteText.validate(text);
     var existing = notes.findByIdempotencyKey(key);
@@ -42,7 +43,8 @@ public class NoteService {
     if (!sites.exists(siteId)) {
       throw new NotFoundException("site", siteId);
     }
-    Note note = new Note(UUID.randomUUID(), siteId, authorSub, body, clock.instant());
+    Note note =
+        new Note(UUID.randomUUID(), siteId, author.sub(), author.name(), body, clock.instant());
     try {
       notes.insert(note, key);
     } catch (NoteRepository.DuplicateNoteException race) {
@@ -50,7 +52,7 @@ public class NoteService {
       return replay(notes.findByIdempotencyKey(key).orElseThrow(), siteId, body);
     }
     audit.record(
-        authorSub, "note.create", "site:" + siteId, Map.of("noteId", note.noteId().toString()));
+        author.sub(), "note.create", "site:" + siteId, Map.of("noteId", note.noteId().toString()));
     return new NoteResult(note, true);
   }
 

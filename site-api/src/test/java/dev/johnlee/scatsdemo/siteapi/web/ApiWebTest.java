@@ -10,10 +10,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import dev.johnlee.scatsdemo.siteapi.app.AlertService;
 import dev.johnlee.scatsdemo.siteapi.app.NoteService;
 import dev.johnlee.scatsdemo.siteapi.app.RegionService;
 import dev.johnlee.scatsdemo.siteapi.app.SiteService;
@@ -22,6 +24,7 @@ import dev.johnlee.scatsdemo.siteapi.config.SecurityConfig;
 import dev.johnlee.scatsdemo.siteapi.domain.ConflictException;
 import dev.johnlee.scatsdemo.siteapi.domain.InvalidRequestException;
 import dev.johnlee.scatsdemo.siteapi.domain.Mode;
+import dev.johnlee.scatsdemo.siteapi.domain.Models.Actor;
 import dev.johnlee.scatsdemo.siteapi.domain.Models.Alert;
 import dev.johnlee.scatsdemo.siteapi.domain.Models.CountPoint;
 import dev.johnlee.scatsdemo.siteapi.domain.Models.Note;
@@ -72,12 +75,20 @@ class ApiWebTest {
   @MockitoBean RegionService regions;
   @MockitoBean TelemetryService telemetry;
   @MockitoBean NoteService notes;
+  @MockitoBean AlertService alertService;
   @MockitoBean JwtDecoder jwtDecoder;
 
   static JwtRequestPostProcessor as(String role, String scopes) {
     Map<String, Object> claims =
         Map.of(
-            "sub", role + "-sub", "scope", scopes, "realm_access", Map.of("roles", List.of(role)));
+            "sub",
+            role + "-sub",
+            "preferred_username",
+            role,
+            "scope",
+            scopes,
+            "realm_access",
+            Map.of("roles", List.of(role)));
     return jwt()
         .jwt(j -> j.claims(c -> c.putAll(claims)))
         .authorities(new ClaimsAuthorities("").from(claims));
@@ -246,7 +257,7 @@ class ApiWebTest {
 
   @Test
   void notes_scopeAndRole_andIdempotentStatuses() throws Exception {
-    var note = new Note(UUID.randomUUID(), "S", "operator-sub", "hi", T);
+    var note = new Note(UUID.randomUUID(), "S", "operator-sub", "operator", "hi", T);
     mvc.perform(
             post("/v1/sites/S/notes")
                 .header("Idempotency-Key", "k-123456")
@@ -261,7 +272,7 @@ class ApiWebTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"text\":\"hi\"}"))
         .andExpect(status().isForbidden());
-    when(notes.add("S", "k-123456", "hi", "operator-sub"))
+    when(notes.add("S", "k-123456", "hi", new Actor("operator-sub", "operator")))
         .thenReturn(new NoteResult(note, true), new NoteResult(note, false));
     mvc.perform(
             post("/v1/sites/S/notes")
@@ -294,9 +305,69 @@ class ApiWebTest {
         .andExpect(jsonPath("$[0].volume").value(10));
     when(telemetry.alerts(any(), any(), any(), any()))
         .thenReturn(
-            List.of(new Alert(UUID.randomUUID(), "S", "LINK_LOST", "CRITICAL", null, T, null)));
+            List.of(
+                new Alert(
+                    UUID.randomUUID(),
+                    "S",
+                    "LINK_LOST",
+                    "CRITICAL",
+                    null,
+                    T,
+                    null,
+                    null,
+                    null,
+                    null)));
     mvc.perform(get("/v1/alerts").with(as("viewer", READ)))
         .andExpect(jsonPath("$[0].type").value("LINK_LOST"));
+  }
+
+  @Test
+  void acknowledge_needsOperatorRoleAndNotesScope_andPassesTheActorAndComment() throws Exception {
+    String id = UUID.randomUUID().toString();
+    String body = "{\"comment\":\"crew on site\"}";
+    mvc.perform(
+            put("/v1/alerts/" + id + "/acknowledgement")
+                .with(as("viewer", ALL))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            put("/v1/alerts/" + id + "/acknowledgement")
+                .with(as("operator", READ))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+        .andExpect(status().isForbidden());
+    var acked =
+        new Alert(
+            UUID.fromString(id),
+            "S",
+            "MODE_CHANGE",
+            "CRITICAL",
+            "FLASH",
+            T,
+            null,
+            T,
+            "operator",
+            "crew on site");
+    when(alertService.acknowledge(id, "crew on site", new Actor("operator-sub", "operator")))
+        .thenReturn(acked);
+    mvc.perform(
+            put("/v1/alerts/" + id + "/acknowledgement")
+                .with(as("operator", ALL))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.acknowledgedBy").value("operator"))
+        .andExpect(jsonPath("$.ackComment").value("crew on site"));
+    when(alertService.acknowledge(id, null, new Actor("admin-sub", "admin"))).thenReturn(acked);
+    mvc.perform(put("/v1/alerts/" + id + "/acknowledgement").with(as("admin", ALL)))
+        .andExpect(status().isOk());
+    mvc.perform(
+            put("/v1/alerts/" + id + "/acknowledgement")
+                .with(as("operator", ALL))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"comment\":\"" + "x".repeat(501) + "\"}"))
+        .andExpect(status().isBadRequest());
   }
 
   @Test

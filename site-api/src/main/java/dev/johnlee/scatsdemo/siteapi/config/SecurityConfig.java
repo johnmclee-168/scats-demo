@@ -25,8 +25,9 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * OAuth 2.0 resource server (FR-11): JWTs are validated against the provider's JWK set and the
- * expected issuer. Reads need scope {@code sites:read}; notes need scope {@code notes:write} AND
- * role operator; site and region management needs role admin. Everything else is denied.
+ * expected issuer. Reads need scope {@code sites:read}; notes and alert acknowledgements need scope
+ * {@code notes:write} AND role operator (both are entries in the operator log); site and region
+ * management needs role admin. Everything else is denied.
  */
 @Configuration
 public class SecurityConfig {
@@ -50,6 +51,10 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/v1/sites/*/notes")
+                    .access(
+                        AuthorizationManagers.allOf(
+                            hasAuthority("SCOPE_notes:write"), hasRole("operator")))
+                    .requestMatchers(HttpMethod.PUT, "/v1/alerts/*/acknowledgement")
                     .access(
                         AuthorizationManagers.allOf(
                             hasAuthority("SCOPE_notes:write"), hasRole("operator")))
@@ -88,7 +93,7 @@ public class SecurityConfig {
       @Value("${app.cors.allowed-origins:}") List<String> origins) {
     CorsConfiguration cors = new CorsConfiguration();
     cors.setAllowedOrigins(origins);
-    cors.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
+    cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "If-Match", "Idempotency-Key"));
     cors.setExposedHeaders(List.of("ETag", "Location"));
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

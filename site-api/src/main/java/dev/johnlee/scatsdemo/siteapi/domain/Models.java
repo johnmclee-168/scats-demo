@@ -65,6 +65,7 @@ public final class Models {
       String qualityFlag,
       BigDecimal rollingAvgVolume) {}
 
+  /** An alert; the acknowledgement fields are null until an operator acknowledges it. */
   public record Alert(
       UUID alertId,
       String siteId,
@@ -72,10 +73,22 @@ public final class Models {
       String severity,
       String detail,
       Instant openedAt,
-      Instant closedAt) {}
+      Instant closedAt,
+      Instant acknowledgedAt,
+      String acknowledgedBy,
+      String ackComment) {}
 
+  /** {@code authorName} is the display name at the time of writing (null for older notes). */
   public record Note(
-      UUID noteId, String siteId, String authorSub, String text, Instant createdAt) {}
+      UUID noteId,
+      String siteId,
+      String authorSub,
+      String authorName,
+      String text,
+      Instant createdAt) {}
+
+  /** The authenticated user behind a write: token subject plus a display name. */
+  public record Actor(String sub, String name) {}
 
   /** Result of an idempotent note write: {@code created} is false for a replayed request. */
   public record NoteResult(Note note, boolean created) {}

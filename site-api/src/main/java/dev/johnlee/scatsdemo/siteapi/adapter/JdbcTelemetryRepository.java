@@ -4,13 +4,18 @@ import static dev.johnlee.scatsdemo.siteapi.adapter.Sql.instant;
 import static dev.johnlee.scatsdemo.siteapi.adapter.Sql.ts;
 
 import dev.johnlee.scatsdemo.siteapi.app.TelemetryRepository;
+import dev.johnlee.scatsdemo.siteapi.domain.Models.Actor;
 import dev.johnlee.scatsdemo.siteapi.domain.Models.Alert;
 import dev.johnlee.scatsdemo.siteapi.domain.Models.CountPoint;
 import dev.johnlee.scatsdemo.siteapi.domain.TimeRange;
 import java.math.RoundingMode;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -83,19 +88,46 @@ class JdbcTelemetryRepository implements TelemetryRepository {
     }
     sql.append(" ORDER BY a.opened_at DESC LIMIT :limit");
     params.put("limit", limit);
-    return jdbc.sql(sql.toString())
-        .params(params)
-        .query(
-            (rs, n) ->
-                new Alert(
-                    rs.getObject("alert_id", UUID.class),
-                    rs.getString("site_id"),
-                    rs.getString("type"),
-                    rs.getString("severity"),
-                    rs.getString("detail"),
-                    instant(rs, "opened_at"),
-                    instant(rs, "closed_at")))
-        .list();
+    return jdbc.sql(sql.toString()).params(params).query(JdbcTelemetryRepository::alert).list();
+  }
+
+  @Override
+  public Optional<Alert> alert(UUID alertId) {
+    return jdbc.sql("SELECT * FROM alert WHERE alert_id = :id")
+        .param("id", alertId)
+        .query(JdbcTelemetryRepository::alert)
+        .optional();
+  }
+
+  @Override
+  public boolean acknowledge(UUID alertId, String comment, Actor actor, Instant at) {
+    return jdbc.sql(
+                """
+                UPDATE alert SET acknowledged_at = :at, acknowledged_by = :name,
+                       acknowledged_by_sub = :sub, ack_comment = :comment
+                WHERE alert_id = :id AND acknowledged_at IS NULL
+                """)
+            .param("at", ts(at))
+            .param("name", actor.name())
+            .param("sub", actor.sub())
+            .param("comment", comment)
+            .param("id", alertId)
+            .update()
+        == 1;
+  }
+
+  private static Alert alert(ResultSet rs, int n) throws SQLException {
+    return new Alert(
+        rs.getObject("alert_id", UUID.class),
+        rs.getString("site_id"),
+        rs.getString("type"),
+        rs.getString("severity"),
+        rs.getString("detail"),
+        instant(rs, "opened_at"),
+        instant(rs, "closed_at"),
+        instant(rs, "acknowledged_at"),
+        rs.getString("acknowledged_by"),
+        rs.getString("ack_comment"));
   }
 
   @Override

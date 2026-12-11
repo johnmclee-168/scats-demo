@@ -2,6 +2,7 @@ package dev.johnlee.scatsdemo.siteapi.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.johnlee.scatsdemo.siteapi.app.AlertService;
 import dev.johnlee.scatsdemo.siteapi.app.NoteService;
 import dev.johnlee.scatsdemo.siteapi.app.RegionService;
 import dev.johnlee.scatsdemo.siteapi.app.SiteService;
@@ -37,6 +38,7 @@ class OpenApiContractTest {
   @MockitoBean RegionService regions;
   @MockitoBean TelemetryService telemetry;
   @MockitoBean NoteService notes;
+  @MockitoBean AlertService alertService;
   @MockitoBean JwtDecoder jwtDecoder;
 
   @Test

@@ -139,6 +139,17 @@ paths:
       responses:
         "200": { description: Alerts, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Alert" } } } } }
         "400": { $ref: "#/components/responses/Problem" }
+  /v1/alerts/{alertId}/acknowledgement:
+    put:
+      summary: Acknowledge an alert (scope notes:write and role operator). Idempotent - the first acknowledgement wins and is audited; repeats return it unchanged. Does not close the alert.
+      parameters:
+        - { name: alertId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { comment: { type: string, maxLength: 500 } } } } } }
+      responses:
+        "200": { description: The alert with its acknowledgement, content: { application/json: { schema: { $ref: "#/components/schemas/Alert" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { description: Missing scope or role }
+        "404": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     oidc: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -226,7 +237,7 @@ components:
       properties: { intervalStart: { type: string, format: date-time }, intervalSeconds: { type: integer }, volume: { type: integer }, occupancyPct: { type: number }, ds: { type: number, nullable: true }, qualityFlag: { type: string }, rollingAvgVolume: { type: number } }
     Alert:
       type: object
-      properties: { alertId: { type: string, format: uuid }, siteId: { type: string }, type: { type: string }, severity: { type: string }, detail: { type: string, nullable: true }, openedAt: { type: string, format: date-time }, closedAt: { type: string, format: date-time, nullable: true } }
+      properties: { alertId: { type: string, format: uuid }, siteId: { type: string }, type: { type: string }, severity: { type: string }, detail: { type: string, nullable: true }, openedAt: { type: string, format: date-time }, closedAt: { type: string, format: date-time, nullable: true }, acknowledgedAt: { type: string, format: date-time, nullable: true }, acknowledgedBy: { type: string, nullable: true }, ackComment: { type: string, nullable: true } }
     Note:
       type: object
-      properties: { noteId: { type: string, format: uuid }, siteId: { type: string }, authorSub: { type: string }, text: { type: string }, createdAt: { type: string, format: date-time } }
+      properties: { noteId: { type: string, format: uuid }, siteId: { type: string }, authorSub: { type: string }, authorName: { type: string, nullable: true }, text: { type: string }, createdAt: { type: string, format: date-time } }

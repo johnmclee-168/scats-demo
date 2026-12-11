@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -73,6 +74,8 @@ class SiteApiIntegrationTest {
         Map.of(
             "sub",
             role + "-sub",
+            "preferred_username",
+            role,
             "scope",
             "sites:read notes:write",
             "realm_access",
@@ -150,6 +153,48 @@ class SiteApiIntegrationTest {
       assertThat(d).isGreaterThanOrEqualTo(previous);
       previous = d;
     }
+  }
+
+  @Test
+  void acknowledgeAlert_firstWinsIsAuditedOnceAndShowsInTheAlertList() throws Exception {
+    UUID id = UUID.randomUUID();
+    jdbc.sql(
+            """
+            INSERT INTO alert (alert_id, site_id, type, severity, detail, opened_at)
+            VALUES (:id, 'R01-S002', 'MODE_CHANGE', 'CRITICAL', 'FLASH', now())
+            """)
+        .param("id", id)
+        .update();
+    String path = "/v1/alerts/" + id + "/acknowledgement";
+    mvc.perform(
+            put(path)
+                .with(as("operator"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"comment\":\"crew on site\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.acknowledgedBy").value("operator"))
+        .andExpect(jsonPath("$.ackComment").value("crew on site"))
+        .andExpect(jsonPath("$.closedAt").doesNotExist());
+    mvc.perform(
+            put(path)
+                .with(as("admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"comment\":\"second\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.acknowledgedBy").value("operator"))
+        .andExpect(jsonPath("$.ackComment").value("crew on site"));
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM audit_log WHERE target = :t AND action = 'alert.acknowledge'")
+                .param("t", "alert:" + id)
+                .query(Long.class)
+                .single())
+        .isEqualTo(1L);
+    mvc.perform(get("/v1/alerts").param("siteId", "R01-S002").with(as("viewer")))
+        .andExpect(jsonPath("$[?(@.alertId == '" + id + "')].acknowledgedBy").value("operator"));
+    mvc.perform(put("/v1/alerts/" + UUID.randomUUID() + "/acknowledgement").with(as("operator")))
+        .andExpect(status().isNotFound());
+    mvc.perform(put(path).with(as("viewer"))).andExpect(status().isForbidden());
   }
 
   @Test

@@ -63,4 +63,7 @@ public final class Requests {
   public record RenameSite(@NotBlank @Size(max = 200) String name) {}
 
   public record CreateNote(@NotBlank @Size(max = 2000) String text) {}
+
+  /** Optional operator comment when acknowledging an alert. */
+  public record Acknowledge(@Size(max = 500) String comment) {}
 }

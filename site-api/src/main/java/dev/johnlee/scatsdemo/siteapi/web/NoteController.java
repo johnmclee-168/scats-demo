@@ -40,7 +40,7 @@ public class NoteController {
       @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
       @Valid @RequestBody Requests.CreateNote body,
       @AuthenticationPrincipal Jwt jwt) {
-    NoteResult result = notes.add(siteId, idempotencyKey, body.text(), jwt.getSubject());
+    NoteResult result = notes.add(siteId, idempotencyKey, body.text(), Actors.from(jwt));
     return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
         .location(URI.create("/v1/sites/" + siteId + "/notes/" + result.note().noteId()))
         .body(result.note());

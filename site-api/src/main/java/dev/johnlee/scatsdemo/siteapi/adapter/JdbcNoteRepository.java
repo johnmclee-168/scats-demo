@@ -37,13 +37,15 @@ class JdbcNoteRepository implements NoteRepository {
     try {
       jdbc.sql(
               """
-              INSERT INTO site_note (note_id, site_id, idempotency_key, author_sub, text, created_at)
-              VALUES (:id, :site, :key, :author, :text, :at)
+              INSERT INTO site_note
+                  (note_id, site_id, idempotency_key, author_sub, author_name, text, created_at)
+              VALUES (:id, :site, :key, :author, :authorName, :text, :at)
               """)
           .param("id", note.noteId())
           .param("site", note.siteId())
           .param("key", idempotencyKey)
           .param("author", note.authorSub())
+          .param("authorName", note.authorName())
           .param("text", note.text())
           .param("at", ts(note.createdAt()))
           .update();
@@ -66,6 +68,7 @@ class JdbcNoteRepository implements NoteRepository {
         rs.getObject("note_id", UUID.class),
         rs.getString("site_id"),
         rs.getString("author_sub"),
+        rs.getString("author_name"),
         rs.getString("text"),
         instant(rs, "created_at"));
   }
