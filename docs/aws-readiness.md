@@ -65,6 +65,8 @@ You never give anyone an access key. The AWS CLI signs you in through the browse
 
 ## Phase D: first deployment (costs money; approval for each)
 
+**Progress on 2026-12-11:** D1 done: the bootstrap was applied with approval (state bucket `scats-demo-tfstate-<account>`, versioned, encrypted, private; budgets `scats-demo-project-usd-100` and `scats-demo-daily-usd-5`). Its local state is in `infra/bootstrap/terraform.tfstate` (git-ignored; keep it). Decision on the Kinesis/Firehose blocker: **upgrade the account to the Paid plan and set a monthly spend limit in AWS Settings**, then continue with D2. Guidance level for AWS work: medium.
+
 | # | Step | Cost | Detail |
 | --- | --- | --- | --- |
 | D1 | **Apply the bootstrap** (approval) | ~USD $0 | Creates the Terraform state bucket and the two budgets (USD $100 project, USD $5 daily). Confirm the budget e-mail subscription |

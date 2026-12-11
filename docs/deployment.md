@@ -125,3 +125,4 @@ At list prices this would cost several times more per hour, which is why it is d
 | Date | Session | Hours up | Glue runs | Actual cost (Cost Explorer) | Cumulative | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | — | — | — | — | — | USD $0.00 | Nothing deployed yet |
+| 2026-12-11 | Bootstrap: state bucket + 2 budgets | 0 | 0 | ~USD $0 (first two budgets free; bucket holds a few KB) | USD $0.00 | Free plan, USD $100 credits; upgrading to Paid for Kinesis/Firehose |
