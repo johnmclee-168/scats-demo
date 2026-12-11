@@ -3,7 +3,7 @@
 #
 # Picks MASTERLINK sites and sends controller MODE_CHANGE events (through Kafka, the same path the
 # field uses) so FLEXILINK, ISOLATED and FLASH appear on the map and table. After the period, or on
-# Ctrl-C, it sends MODE_CHANGE back to MASTERLINK for exactly those sites. Synthetic data only.
+# Ctrl-C or closing the terminal, it sends MODE_CHANGE back to MASTERLINK for exactly those sites. Synthetic data only.
 # The status processor opens a MODE_CHANGE alert for each degraded site (FLASH critical, ISOLATED
 # and FLEXILINK warning), shown in the web alerts panel, and closes it when the site is restored.
 #
@@ -115,7 +115,7 @@ restore() {
   fi
 }
 trap 'restore' EXIT
-trap 'exit 130' INT TERM
+trap 'exit 130' INT TERM HUP # closing the terminal also restores the sites
 
 bold "Injecting signal conditions for ${SECONDS_UP}s (region: $REGION)"
 for m in FLEXILINK ISOLATED FLASH; do
