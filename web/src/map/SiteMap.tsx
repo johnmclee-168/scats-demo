@@ -1,15 +1,41 @@
 // ArcGIS map of sites (Maps SDK for JavaScript), loaded lazily. OpenStreetMap basemap by default
 // (no key); an ArcGIS basemap is used when config.json has an API key. Clustering at city zoom only,
-// so every intersection shows its own mode at street zoom. The view fits the shown sites when the
-// set of sites changes (first load, region filter), not on every status refresh.
+// so every intersection shows its own mode at street zoom; a cluster shows its worst member's mode
+// (shape, colour and text), so a FLASH site is never hidden inside a mostly-MASTERLINK cluster.
+// The view fits the shown sites when the set of sites changes (first load, region filter), not on
+// every status refresh. Right-click (or the Context Menu key / Shift+F10) opens a menu with zoom in,
+// zoom out and reset zoom; on a cluster it is titled with the cluster's summary and zooms onto it.
 // `data-site-count` exposes how many features the layer holds, so e2e tests can compare map and table.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { Site } from '../model';
-import { initialCenter, labelingInfo, modeRenderer, popupTemplate, siteExtent, siteSetKey, toFeatures } from './graphics';
+import {
+  CLUSTER_SOURCE_FIELDS,
+  clampToBox,
+  clusterReduction,
+  clusterTitle,
+  initialCenter,
+  labelingInfo,
+  modeRenderer,
+  popupTemplate,
+  siteExtent,
+  siteSetKey,
+  toFeatures,
+} from './graphics';
+import { MapContextMenu, type MapMenuAction } from './MapContextMenu';
 import '@arcgis/core/assets/esri/themes/light/main.css';
 
 /** Scale below which (zoomed in further than about zoom 14) sites are never clustered. */
 const CLUSTER_MAX_SCALE = 30_000;
+/** Approximate menu size, used to keep it inside the map. */
+const MENU_SIZE = { w: 220, h: 170 };
+
+interface MenuState {
+  x: number;
+  y: number;
+  title?: string;
+  /** Map point the zoom actions centre on: the cluster, or where the user right-clicked. */
+  target: __esri.Point;
+}
 
 export default function SiteMap({ sites, apiKey, boundaryUrl }: { sites: Site[]; apiKey?: string; boundaryUrl?: string }) {
   const container = useRef<HTMLDivElement>(null);
@@ -17,14 +43,15 @@ export default function SiteMap({ sites, apiKey, boundaryUrl }: { sites: Site[];
   const viewRef = useRef<__esri.MapView | null>(null);
   const fittedKey = useRef<string | null>(null);
   const [count, setCount] = useState(0);
+  const [menu, setMenu] = useState<MenuState | null>(null);
   const sitesRef = useRef(sites);
   sitesRef.current = sites;
 
   // Zooms to the shown sites when the set of sites differs from the one last fitted.
-  const fit = async (view: __esri.MapView, data: Site[]) => {
+  const fit = async (view: __esri.MapView, data: Site[], force = false) => {
     const key = siteSetKey(data);
     const box = siteExtent(data);
-    if (!box || key === fittedKey.current) return;
+    if (!box || (key === fittedKey.current && !force)) return;
     fittedKey.current = key;
     const { default: Extent } = await import('@arcgis/core/geometry/Extent');
     await view.goTo(new Extent({ ...box, spatialReference: { wkid: 4326 } })).catch(() => undefined);
@@ -68,24 +95,12 @@ export default function SiteMap({ sites, apiKey, boundaryUrl }: { sites: Site[];
           { name: 'mode', type: 'string' },
           { name: 'openAlerts', type: 'integer' },
           { name: 'lga', type: 'string' },
+          ...CLUSTER_SOURCE_FIELDS.map((name) => ({ name, type: 'integer' as const })),
         ],
         renderer: modeRenderer() as unknown as __esri.UniqueValueRenderer,
         labelingInfo: labelingInfo as unknown as __esri.LabelClass[],
         popupTemplate,
-        featureReduction: {
-          type: 'cluster',
-          clusterRadius: '60px',
-          clusterMaxSize: '28px',
-          maxScale: CLUSTER_MAX_SCALE,
-          labelingInfo: [
-            {
-              deconflictionStrategy: 'none',
-              labelExpressionInfo: { expression: "Text($feature.cluster_count, '#,###')" },
-              symbol: { type: 'text', color: '#1a1a1a', font: { weight: 'bold', size: '11px' } },
-              labelPlacement: 'center-center',
-            },
-          ],
-        } as unknown as __esri.FeatureReductionCluster,
+        featureReduction: clusterReduction(CLUSTER_MAX_SCALE) as unknown as __esri.FeatureReductionCluster,
       });
       layerRef.current = layer;
       const layers: __esri.Layer[] = [layer];
@@ -130,14 +145,75 @@ export default function SiteMap({ sites, apiKey, boundaryUrl }: { sites: Site[];
     if (viewRef.current?.ready) void fit(viewRef.current, sites);
   }, [sites]);
 
+  // Opens the menu at a point of the map (pixels), titled and targeted at a cluster if one is there.
+  const openMenuAt = async (atPointer: { clientX: number; clientY: number } | null) => {
+    const view = viewRef.current;
+    if (!view?.ready || !container.current) return;
+    const rect = container.current.getBoundingClientRect();
+    let x = atPointer ? atPointer.clientX - rect.left : rect.width / 2;
+    let y = atPointer ? atPointer.clientY - rect.top : rect.height / 2;
+    if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
+      x = rect.width / 2;
+      y = rect.height / 2;
+    }
+    let title: string | undefined;
+    let target = view.toMap({ x, y });
+    const hit = await view.hitTest({ x, y }, { include: layerRef.current ? [layerRef.current] : undefined });
+    for (const r of hit.results) {
+      if (r.type === 'graphic' && r.graphic.isAggregate) {
+        title = clusterTitle(r.graphic.attributes as Record<string, unknown>);
+        target = r.graphic.geometry as __esri.Point;
+        break;
+      }
+    }
+    const pos = clampToBox(x, y, rect.width, rect.height, MENU_SIZE.w, MENU_SIZE.h);
+    setMenu({ ...pos, title, target });
+  };
+
+  // Right-click inside the map: menu at the pointer. A keyboard-fired contextmenu (button 0): centre.
+  const onContextMenu = (e: MouseEvent<HTMLDivElement>) => {
+    if (!container.current?.contains(e.target as Node)) return;
+    e.preventDefault();
+    void openMenuAt(e.button === 2 ? e : null);
+  };
+
+  // Shift+F10 / Context Menu key on the focused map (macOS browsers do not fire contextmenu for them).
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!container.current?.contains(e.target as Node)) return;
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      e.preventDefault();
+      void openMenuAt(null);
+    }
+  };
+
+  const closeMenu = () => {
+    setMenu(null);
+    container.current?.querySelector<HTMLElement>('.esri-view-surface')?.focus();
+  };
+
+  const menuActions = (m: MenuState): MapMenuAction[] => {
+    const view = viewRef.current!;
+    const go = (zoom: number) => void view.goTo({ center: m.target, zoom }).catch(() => undefined);
+    return [
+      { id: 'zoom-in', label: m.title ? 'Zoom in to this cluster' : 'Zoom in here', run: () => go(view.zoom + 2) },
+      { id: 'zoom-out', label: 'Zoom out', run: () => go(Math.max(view.zoom - 2, 3)) },
+      { id: 'reset', label: 'Reset zoom (all shown sites)', run: () => void fit(view, sitesRef.current, true) },
+    ];
+  };
+
   return (
-    <div
-      ref={container}
-      className="map"
-      data-testid="site-map"
-      data-site-count={count}
-      role="application"
-      aria-label={`Map of ${count} sites. Use the Table tab for the same information as a table.`}
-    />
+    <div className="map-wrap" onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+      <div
+        ref={container}
+        className="map"
+        data-testid="site-map"
+        data-site-count={count}
+        role="application"
+        aria-label={`Map of ${count} sites. Right-click, or press Shift+F10, for zoom options. Use the Table tab for the same information as a table.`}
+      />
+      {menu && viewRef.current && (
+        <MapContextMenu x={menu.x} y={menu.y} title={menu.title} actions={menuActions(menu)} onClose={closeMenu} />
+      )}
+    </div>
   );
 }

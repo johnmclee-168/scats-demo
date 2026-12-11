@@ -1,6 +1,17 @@
 // Map mapping is pure: features carry the attributes; every mode has its own marker shape.
 import { describe, expect, it } from 'vitest';
-import { initialCenter, labelingInfo, modeRenderer, siteExtent, siteSetKey, toFeatures } from './graphics';
+import {
+  CLUSTER_SUMMARY_EXPRESSION,
+  CLUSTER_WORST_MODE_EXPRESSION,
+  clusterReduction,
+  initialCenter,
+  labelingInfo,
+  MODE_SEVERITY,
+  modeRenderer,
+  siteExtent,
+  siteSetKey,
+  toFeatures,
+} from './graphics';
 import { site } from '../test-utils';
 
 describe('map graphics', () => {
@@ -14,6 +25,44 @@ describe('map graphics', () => {
     const shapes = modeRenderer().uniqueValueInfos.map((u) => u.symbol.style);
     expect(new Set(shapes).size).toBe(4);
     expect(labelingInfo[0]!.labelExpressionInfo.expression).toContain('MASTERLINK');
+  });
+
+  it('ranks modes by severity and flags each degraded mode for cluster statistics', () => {
+    expect(MODE_SEVERITY.FLASH).toBeGreaterThan(MODE_SEVERITY.ISOLATED);
+    expect(MODE_SEVERITY.ISOLATED).toBeGreaterThan(MODE_SEVERITY.FLEXILINK);
+    expect(MODE_SEVERITY.FLEXILINK).toBeGreaterThan(MODE_SEVERITY.MASTERLINK);
+    const [ok, flash, iso, flexi] = toFeatures([
+      site('a', 'MASTERLINK'),
+      site('b', 'FLASH'),
+      site('c', 'ISOLATED'),
+      site('d', 'FLEXILINK'),
+    ]).map((f) => f.attributes);
+    expect(ok).toMatchObject({ severity: 0, flexilink: 0, isolated: 0, flash: 0 });
+    expect(flash).toMatchObject({ severity: 3, flash: 1, isolated: 0, flexilink: 0 });
+    expect(iso).toMatchObject({ severity: 2, isolated: 1 });
+    expect(flexi).toMatchObject({ severity: 1, flexilink: 1 });
+  });
+
+  it('draws a cluster as its worst member, with the same marker shape as a single site', () => {
+    const c = clusterReduction(30_000);
+    expect(c.maxScale).toBe(30_000);
+    expect(c.fields).toContainEqual({ name: 'worst', onStatisticField: 'severity', statisticType: 'max' });
+    expect(c.fields.map((f) => f.name)).toEqual(['worst', 'flexilinkCount', 'isolatedCount', 'flashCount']);
+    expect(CLUSTER_WORST_MODE_EXPRESSION).toBe(
+      "Decode(Round($feature.worst, 0), 1, 'FLEXILINK', 2, 'ISOLATED', 3, 'FLASH', 'MASTERLINK')",
+    );
+    const single = Object.fromEntries(modeRenderer().uniqueValueInfos.map((u) => [u.value, u.symbol.style]));
+    for (const info of c.renderer.uniqueValueInfos) expect(info.symbol.style).toBe(single[info.value]);
+    expect(c.renderer.visualVariables[0]!.field).toBe('cluster_count');
+  });
+
+  it('labels a cluster with its degraded modes as text, worst first (not colour alone)', () => {
+    const c = clusterReduction(30_000);
+    expect(c.labelingInfo[1]!.labelExpressionInfo.expression).toBe(CLUSTER_SUMMARY_EXPRESSION);
+    const order = ['FLASH', 'ISOLATED', 'FLEXILINK'].map((m) => CLUSTER_SUMMARY_EXPRESSION.indexOf(`'${m} '`));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(c.popupTemplate.content).toContain('{flashCount}');
   });
 
   it('fits the extent of the sites with padding, or returns null when there are none', () => {

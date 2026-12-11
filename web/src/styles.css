@@ -30,6 +30,11 @@ select { font: inherit; padding: 4px; }
 .content { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; }
 @media (max-width: 900px) { .content { grid-template-columns: 1fr; } }
 .map { height: 62vh; min-height: 360px; border: 1px solid var(--border); }
+.map-wrap { position: relative; }
+.map-menu { position: absolute; z-index: 5; min-width: 220px; display: flex; flex-direction: column; padding: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
+.map-menu-title { margin: 4px 8px 6px; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.map-menu [role='menuitem'] { text-align: left; border: none; background: transparent; border-radius: 4px; }
+.map-menu [role='menuitem']:hover, .map-menu [role='menuitem']:focus { background: var(--panel); }
 table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 0.92rem; }
 caption { text-align: left; padding: 4px 0; color: var(--muted); }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
