@@ -5,7 +5,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from './App';
 import { Login } from './Login';
-import { axeViolations, alert, routeFetch, site } from './test-utils';
+import { apiMock, axeViolations, alert, fakeToken, routeFetch, site } from './test-utils';
 import type { AppConfig } from './config';
 
 vi.mock('./map/SiteMap', () => ({
@@ -19,6 +19,7 @@ describe('App', () => {
     vi.stubGlobal(
       'fetch',
       routeFetch({
+        '/health': { regionId: 'R02', linkState: 'LINK_LOST', lastHeartbeatAt: null, sitesByMode: { FLEXILINK: 1 }, openAlerts: 1 },
         '/v1/sites': { items: [site('R01-S001'), site('R02-S001', 'FLEXILINK')], nextCursor: null },
         '/v1/alerts': [alert('a1')],
         '/v1/regions': [{ regionId: 'R02', name: 'Sydney CBD', linkState: 'LINK_LOST', lastHeartbeatAt: null, siteCount: 40 }],
@@ -50,7 +51,56 @@ describe('App', () => {
     await userEvent.selectOptions(select, 'R02');
     expect(select).toHaveValue('R02');
     await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
-    expect(await screen.findByText('Open alerts (1)')).toBeInTheDocument();
+    expect(await screen.findByText('Open alerts (1, 1 unacknowledged)')).toBeInTheDocument();
+  });
+
+  it('filters map and table to degraded sites with the shared mode filter', async () => {
+    render(<App config={config} token={() => 't'} />);
+    expect(await screen.findByTestId('site-map')).toHaveAttribute('data-site-count', '2');
+    await userEvent.selectOptions(screen.getByLabelText('Mode'), 'DEGRADED');
+    expect(screen.getByTestId('site-map')).toHaveAttribute('data-site-count', '1');
+    expect(screen.getByText('1 of 2 sites shown')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
+    expect(screen.getByText('1 of 2 sites')).toBeInTheDocument();
+  });
+
+  it('shows region health and filters by a region chosen there', async () => {
+    render(<App config={config} token={() => 't'} />);
+    const row = await screen.findByRole('button', { name: /Show only region R02/ });
+    await waitFor(() => expect(screen.getByTestId('region-health')).toHaveTextContent('LINK LOST'));
+    expect(screen.getByTestId('region-health')).toHaveTextContent('▲ FLEXILINK 1');
+    await userEvent.click(row);
+    expect(screen.getByLabelText('Region')).toHaveValue('R02');
+  });
+
+  it('lets an operator open a site from an alert and acknowledge the alert', async () => {
+    let acknowledged = false;
+    const api = apiMock((c) => {
+      if (c.method === 'PUT' && c.url.endsWith('/v1/alerts/a1/acknowledgement')) {
+        acknowledged = true;
+        return [200, { ...alert('a1'), acknowledgedAt: '2026-12-11T03:00:00Z', acknowledgedBy: 'operator', ackComment: 'on it' }];
+      }
+      if (c.url.includes('/v1/alerts'))
+        return [200, [acknowledged ? { ...alert('a1'), acknowledgedAt: '2026-12-11T03:00:00Z', acknowledgedBy: 'operator', ackComment: 'on it' } : alert('a1')]];
+      if (c.url.includes('/health')) return [200, { regionId: 'R02', linkState: 'UP', lastHeartbeatAt: null, sitesByMode: {}, openAlerts: 1 }];
+      if (c.url.includes('/v1/regions')) return [200, []];
+      if (c.url.endsWith('/v1/sites/R02-S001')) return [200, { site: site('R02-S001', 'FLEXILINK'), approaches: [] }];
+      if (c.url.includes('/v1/sites/R02-S001/')) return [200, c.url.endsWith('/notes') ? [] : { lastHeartbeatAt: null, faultyDetectors: 0 }];
+      if (c.url.includes('/v1/sites')) return [200, { items: [site('R02-S001', 'FLEXILINK')], nextCursor: null }];
+      return undefined;
+    });
+    vi.stubGlobal('fetch', api.fetch);
+    render(<App config={config} token={() => fakeToken(['operator'])} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Show details for R02-S001' }));
+    expect(await screen.findByRole('heading', { name: 'R02-S001: Site R02-S001' })).toBeInTheDocument();
+    expect(screen.getByLabelText('New note')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Acknowledge LINK_LOST at R02-S001' }));
+    await userEvent.type(screen.getByLabelText('Comment (optional)'), 'on it');
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm acknowledge' }));
+    expect(await screen.findByText(/Acknowledged by operator at .*: on it/)).toBeInTheDocument();
+    expect(api.calls.find((c) => c.method === 'PUT')?.body).toEqual({ comment: 'on it' });
+    await userEvent.click(screen.getByRole('button', { name: 'Close details for R02-S001' }));
+    expect(screen.queryByTestId('site-detail')).not.toBeInTheDocument();
   });
 
   it('reports a failed site load', async () => {

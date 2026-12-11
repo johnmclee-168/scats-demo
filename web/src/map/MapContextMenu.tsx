@@ -1,11 +1,11 @@
-// Context menu for the map (opened by right-click, the Context Menu key or Shift+F10): zoom in,
-// zoom out and reset zoom. Follows the WAI-ARIA menu pattern: focus moves to the first item,
+// Context menu for the map (opened by right-click, the Context Menu key or Shift+F10): site
+// details (on a site), zoom in, zoom out and reset zoom. Follows the WAI-ARIA menu pattern: focus moves to the first item,
 // Arrow keys / Home / End move between items, Enter or Space activates, Escape or Tab closes, and
 // a click outside closes it. Rendered over the map at the pointer position (kept inside the map).
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 
 export interface MapMenuAction {
-  id: 'zoom-in' | 'zoom-out' | 'reset';
+  id: 'details' | 'zoom-in' | 'zoom-out' | 'reset';
   label: string;
   run: () => void;
 }

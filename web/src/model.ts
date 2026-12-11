@@ -26,6 +26,71 @@ export interface Alert {
   detail: string | null;
   openedAt: string;
   closedAt: string | null;
+  /** Set once an operator has acknowledged the alert (it stays open until the condition clears). */
+  acknowledgedAt?: string | null;
+  acknowledgedBy?: string | null;
+  ackComment?: string | null;
+}
+
+export interface Detector {
+  detectorId: string;
+  strategic: boolean;
+}
+
+export interface Approach {
+  approachId: string;
+  direction: 'N' | 'E' | 'S' | 'W';
+  detectors: Detector[];
+}
+
+export interface SiteDetail {
+  site: Site;
+  approaches: Approach[];
+}
+
+export interface SiteStatus {
+  siteId: string;
+  mode: Mode;
+  modeSince: string;
+  lastEventTime: string;
+  lastHeartbeatAt: string | null;
+  faultyDetectors: number;
+}
+
+export interface CountPoint {
+  intervalStart: string;
+  intervalSeconds: number;
+  volume: number;
+  occupancyPct: number;
+  ds: number | null;
+  qualityFlag: string;
+  rollingAvgVolume: number;
+}
+
+export interface Note {
+  noteId: string;
+  siteId: string;
+  authorSub: string;
+  authorName: string | null;
+  text: string;
+  createdAt: string;
+}
+
+export interface RegionHealth {
+  regionId: string;
+  linkState: 'UP' | 'LINK_LOST';
+  lastHeartbeatAt: string | null;
+  sitesByMode: Partial<Record<Mode, number>>;
+  openAlerts: number;
+}
+
+/** Map/table filter: every site, only degraded sites (not MASTERLINK), or one mode. */
+export type ModeFilter = '' | 'DEGRADED' | Mode;
+
+export function filterByMode(sites: Site[], filter: ModeFilter): Site[] {
+  if (filter === '') return sites;
+  if (filter === 'DEGRADED') return sites.filter((s) => s.mode !== 'MASTERLINK');
+  return sites.filter((s) => s.mode === filter);
 }
 
 export interface Region {

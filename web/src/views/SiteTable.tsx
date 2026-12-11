@@ -1,29 +1,28 @@
-// Accessible table view of all sites: the equivalent of the map (WCAG: the map is never the only
-// way to get the information). Optional mode filter; status shown as glyph + text + colour.
-import { useMemo, useState } from 'react';
-import { MODES, type Mode, type Site } from '../model';
+// Accessible table view of the shown sites: the equivalent of the map (WCAG: the map is never the
+// only way to get the information). The mode filter is shared with the map (toolbar); status is
+// shown as glyph + text + colour; each site ID opens the site details.
+import { useMemo } from 'react';
+import type { Site } from '../model';
 import { ModeBadge } from '../components/ModeBadge';
 
-export function SiteTable({ sites }: { sites: Site[] }) {
-  const [mode, setMode] = useState<Mode | ''>('');
-  const rows = useMemo(
-    () => sites.filter((s) => !mode || s.mode === mode).sort((a, b) => a.siteId.localeCompare(b.siteId)),
-    [sites, mode],
-  );
+export function SiteTable({
+  sites,
+  total = sites.length,
+  selectedSiteId,
+  onSelectSite,
+}: {
+  sites: Site[];
+  /** Number of sites before the mode filter, for the caption. */
+  total?: number;
+  selectedSiteId?: string;
+  onSelectSite?: (siteId: string) => void;
+}) {
+  const rows = useMemo(() => [...sites].sort((a, b) => a.siteId.localeCompare(b.siteId)), [sites]);
   return (
     <div className="table-view">
-      <label htmlFor="mode-filter">Filter by mode </label>
-      <select id="mode-filter" value={mode} onChange={(e) => setMode(e.target.value as Mode | '')}>
-        <option value="">All modes</option>
-        {MODES.map((m) => (
-          <option key={m} value={m}>
-            {m}
-          </option>
-        ))}
-      </select>
       <table data-testid="site-table">
         <caption>
-          {rows.length} of {sites.length} sites
+          {rows.length} of {total} sites
         </caption>
         <thead>
           <tr>
@@ -38,8 +37,16 @@ export function SiteTable({ sites }: { sites: Site[] }) {
         </thead>
         <tbody>
           {rows.map((s) => (
-            <tr key={s.siteId} data-site-id={s.siteId}>
-              <th scope="row">{s.siteId}</th>
+            <tr key={s.siteId} data-site-id={s.siteId} aria-current={selectedSiteId === s.siteId ? 'true' : undefined}>
+              <th scope="row">
+                {onSelectSite ? (
+                  <button type="button" className="link-button" onClick={() => onSelectSite(s.siteId)} aria-label={`Show details for ${s.siteId}`}>
+                    {s.siteId}
+                  </button>
+                ) : (
+                  s.siteId
+                )}
+              </th>
               <td>{s.name}</td>
               <td>{s.regionId}</td>
               <td>{s.lga ?? 'Pending'}</td>

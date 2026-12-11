@@ -3,8 +3,10 @@
 // so every intersection shows its own mode at street zoom; a cluster shows its worst member's mode
 // (shape, colour and text), so a FLASH site is never hidden inside a mostly-MASTERLINK cluster.
 // The view fits the shown sites when the set of sites changes (first load, region filter), not on
-// every status refresh. Right-click (or the Context Menu key / Shift+F10) opens a menu with zoom in,
-// zoom out and reset zoom; on a cluster it is titled with the cluster's summary and zooms onto it.
+// every status refresh. Click a site to open its details (the side panel replaces SDK popups);
+// click a cluster to zoom into it. Right-click (or the Context Menu key / Shift+F10) opens a menu:
+// site details (on a site), zoom in, zoom out and reset zoom; on a cluster it is titled with the
+// cluster's summary and zooms onto it.
 // `data-site-count` exposes how many features the layer holds, so e2e tests can compare map and table.
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { Site } from '../model';
@@ -33,11 +35,25 @@ interface MenuState {
   x: number;
   y: number;
   title?: string;
+  /** The single site under the pointer, if any (enables "Show site details"). */
+  siteId?: string;
   /** Map point the zoom actions centre on: the cluster, or where the user right-clicked. */
   target: __esri.Point;
 }
 
-export default function SiteMap({ sites, apiKey, boundaryUrl }: { sites: Site[]; apiKey?: string; boundaryUrl?: string }) {
+export default function SiteMap({
+  sites,
+  apiKey,
+  boundaryUrl,
+  onSelectSite,
+}: {
+  sites: Site[];
+  apiKey?: string;
+  boundaryUrl?: string;
+  onSelectSite?: (siteId: string) => void;
+}) {
+  const onSelectRef = useRef(onSelectSite);
+  onSelectRef.current = onSelectSite;
   const container = useRef<HTMLDivElement>(null);
   const layerRef = useRef<__esri.FeatureLayer | null>(null);
   const viewRef = useRef<__esri.MapView | null>(null);
@@ -100,6 +116,8 @@ export default function SiteMap({ sites, apiKey, boundaryUrl }: { sites: Site[];
         renderer: modeRenderer() as unknown as __esri.UniqueValueRenderer,
         labelingInfo: labelingInfo as unknown as __esri.LabelClass[],
         popupTemplate,
+        // The side panel shows site details; clicks are handled below.
+        popupEnabled: false,
         featureReduction: clusterReduction(CLUSTER_MAX_SCALE) as unknown as __esri.FeatureReductionCluster,
       });
       layerRef.current = layer;
@@ -117,14 +135,27 @@ export default function SiteMap({ sites, apiKey, boundaryUrl }: { sites: Site[];
         });
         layers.unshift(boundaries);
       }
-      view = new MapView({
+      const mapView = new MapView({
         container: container.current,
         map: new Map({ basemap, layers }),
         center: initialCenter(sites),
         zoom: 10,
         constraints: { snapToZoom: false },
       });
-      viewRef.current = view;
+      view = mapView;
+      viewRef.current = mapView;
+      // Left click: a site opens its details; a cluster zooms in.
+      mapView.on('click', (event) => {
+        void mapView.hitTest(event, { include: [layer] }).then((hit) => {
+          const r = hit.results.find((x) => x.type === 'graphic');
+          if (!r || r.type !== 'graphic') return;
+          if (r.graphic.isAggregate) {
+            void mapView.goTo({ center: r.graphic.geometry, zoom: mapView.zoom + 2 }).catch(() => undefined);
+          } else if (r.graphic.attributes?.siteId) {
+            onSelectRef.current?.(String(r.graphic.attributes.siteId));
+          }
+        });
+      });
       await refresh(layer, sitesRef.current);
       await view.when();
       if (!cancelled) await fit(view, sitesRef.current);
@@ -157,17 +188,25 @@ export default function SiteMap({ sites, apiKey, boundaryUrl }: { sites: Site[];
       y = rect.height / 2;
     }
     let title: string | undefined;
+    let siteId: string | undefined;
     let target = view.toMap({ x, y });
     const hit = await view.hitTest({ x, y }, { include: layerRef.current ? [layerRef.current] : undefined });
     for (const r of hit.results) {
-      if (r.type === 'graphic' && r.graphic.isAggregate) {
-        title = clusterTitle(r.graphic.attributes as Record<string, unknown>);
-        target = r.graphic.geometry as __esri.Point;
-        break;
+      if (r.type !== 'graphic') continue;
+      const attrs = (r.graphic.attributes ?? {}) as Record<string, unknown>;
+      if (r.graphic.isAggregate) {
+        title = clusterTitle(attrs);
+      } else if (attrs.siteId) {
+        siteId = String(attrs.siteId);
+        title = `${siteId}: ${String(attrs.name)} (${String(attrs.mode)})`;
+      } else {
+        continue;
       }
+      target = r.graphic.geometry as __esri.Point;
+      break;
     }
     const pos = clampToBox(x, y, rect.width, rect.height, MENU_SIZE.w, MENU_SIZE.h);
-    setMenu({ ...pos, title, target });
+    setMenu({ ...pos, title, siteId, target });
   };
 
   // Right-click inside the map: menu at the pointer. A keyboard-fired contextmenu (button 0): centre.
@@ -194,8 +233,13 @@ export default function SiteMap({ sites, apiKey, boundaryUrl }: { sites: Site[];
   const menuActions = (m: MenuState): MapMenuAction[] => {
     const view = viewRef.current!;
     const go = (zoom: number) => void view.goTo({ center: m.target, zoom }).catch(() => undefined);
+    const details: MapMenuAction[] =
+      m.siteId && onSelectRef.current
+        ? [{ id: 'details', label: 'Show site details', run: () => onSelectRef.current?.(m.siteId!) }]
+        : [];
     return [
-      { id: 'zoom-in', label: m.title ? 'Zoom in to this cluster' : 'Zoom in here', run: () => go(view.zoom + 2) },
+      ...details,
+      { id: 'zoom-in', label: m.siteId ? 'Zoom in here' : m.title ? 'Zoom in to this cluster' : 'Zoom in here', run: () => go(view.zoom + 2) },
       { id: 'zoom-out', label: 'Zoom out', run: () => go(Math.max(view.zoom - 2, 3)) },
       { id: 'reset', label: 'Reset zoom (all shown sites)', run: () => void fit(view, sitesRef.current, true) },
     ];
