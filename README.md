@@ -24,7 +24,7 @@ Prerequisites: JDK 21, Docker (Colima or Docker Desktop), Node.js 20+.
 
 Quickest path: `./demo_local.sh` (build + start + URLs), `./demo_local.sh tour` (guided walkthrough with the link-loss drill), `./demo_local.sh down`.
 
-While it runs, `./demo_signal_injection.sh [seconds] [region|all]` makes FLEXILINK, ISOLATED and FLASH appear for a set period (controller mode-change events through Kafka), then restores MASTERLINK; `LINK_LOSS=R01` also drops a region's link. Sites sit on real signalised intersections (OpenStreetMap, ODbL); all traffic is synthetic.
+While it runs, `./demo_signal_injection.sh [seconds] [region|all]` makes FLEXILINK, ISOLATED and FLASH appear for a set period (controller mode-change events through Kafka); each degraded site opens a `MODE_CHANGE` alert in the web alerts panel (FLASH critical, ISOLATED/FLEXILINK warning), and everything is restored to MASTERLINK at the end; `LINK_LOSS=R1` also drops a region's link (`LINK_LOST` alerts). Sites sit on real signalised intersections (OpenStreetMap, ODbL); all traffic is synthetic.
 
 ```bash
 scripts/dev-env                      # creates .env with random local passwords (git-ignored)

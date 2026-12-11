@@ -4,15 +4,17 @@
 # Picks MASTERLINK sites and sends controller MODE_CHANGE events (through Kafka, the same path the
 # field uses) so FLEXILINK, ISOLATED and FLASH appear on the map and table. After the period, or on
 # Ctrl-C, it sends MODE_CHANGE back to MASTERLINK for exactly those sites. Synthetic data only.
+# The status processor opens a MODE_CHANGE alert for each degraded site (FLASH critical, ISOLATED
+# and FLEXILINK warning), shown in the web alerts panel, and closes it when the site is restored.
 #
 #   ./demo_signal_injection.sh [seconds] [region|all]     default: 120 s, all regions
-#   ./demo_signal_injection.sh 90 R03                       only Liverpool CBD
+#   ./demo_signal_injection.sh 90 R03                       only Liverpool CBD (R3 and r3 also work)
 #
 # Options (environment variables):
 #   FLEXILINK=3 ISOLATED=3 FLASH=3   sites per mode in each region (0 to skip a mode)
 #   LINK_LOSS=R01                    also take region R01's link down for the period (real link-loss
-#                                    path: every MASTERLINK site there falls back to FLEXILINK with an
-#                                    alert ~35 s later, then recovers by itself)
+#                                    path: every MASTERLINK site there falls back to FLEXILINK with a
+#                                    LINK_LOST alert ~35 s later, then recovers by itself)
 #
 # Needs the local stack (./demo_local.sh up). Watch it at http://localhost:5173 signed in as operator.
 set -euo pipefail
@@ -41,10 +43,27 @@ token() { # real token for the operator test user (local Keycloak)
 TOKEN=$(token)
 api() { curl -fsS -H "Authorization: Bearer $TOKEN" "$SITE_API$1"; }
 
-if [[ "$REGION" == all ]]; then
-  REGIONS=$(api /v1/regions | jq -r '.[].regionId')
+# Accepts R1, r1, R01 or 1 for region R01; anything else must be a known region id.
+normalise_region() {
+  local r
+  r=$(tr '[:lower:]' '[:upper:]' <<<"$1")
+  if [[ "$r" =~ ^R?0*([0-9]+)$ ]]; then printf 'R%02d' "$((10#${BASH_REMATCH[1]}))"; else echo "$r"; fi
+}
+KNOWN=$(api /v1/regions | jq -r '.[].regionId')
+check_region() {
+  grep -qx "$1" <<<"$KNOWN" || die "unknown region '$1' (known: $(tr '\n' ' ' <<<"$KNOWN")or all)"
+}
+if [[ "$(tr '[:upper:]' '[:lower:]' <<<"$REGION")" == all ]]; then
+  REGION=all
+  REGIONS="$KNOWN"
 else
+  REGION=$(normalise_region "$REGION")
+  check_region "$REGION"
   REGIONS="$REGION"
+fi
+if [[ -n "${LINK_LOSS:-}" ]]; then
+  LINK_LOSS=$(normalise_region "$LINK_LOSS")
+  check_region "$LINK_LOSS"
 fi
 
 # Choose distinct MASTERLINK sites per region, shuffled; each entry is "MODE siteId:regionId".
@@ -52,7 +71,11 @@ PLAN=()
 for r in $REGIONS; do
   [[ -n "${LINK_LOSS:-}" && "$r" == "$LINK_LOSS" ]] && continue # that region is all FLEXILINK anyway
   pool=$(api "/v1/sites?regionId=$r&mode=MASTERLINK&limit=100" | jq -r '.items[].siteId' | sort -R)
-  [[ -n "$pool" ]] || die "no MASTERLINK sites in region $r (is the region known?)"
+  if [[ -z "$pool" ]]; then
+    [[ "$REGION" == all ]] || die "no MASTERLINK sites in region $r to inject into"
+    echo "  (skipping region $r: no MASTERLINK sites)"
+    continue
+  fi
   i=0
   for mode in FLEXILINK ISOLATED FLASH; do
     case $mode in FLEXILINK) n=${FLEXILINK:-3} ;; ISOLATED) n=${ISOLATED:-3} ;; FLASH) n=${FLASH:-3} ;; esac
@@ -106,19 +129,23 @@ if [[ -n "${LINK_LOSS:-}" ]]; then
   scripts/drill-link-loss "$LINK_LOSS" "$SECONDS_UP" >/dev/null
   echo "  link-loss on region $LINK_LOSS for ${SECONDS_UP}s (FLEXILINK + alerts after ~35 s)"
 fi
-echo "  Watch http://localhost:5173 (Map or Table). Ctrl-C restores early."
+echo "  Watch http://localhost:5173 (Map or Table; alerts panel on the right). Ctrl-C restores early."
 
 count() { api "/v1/sites?mode=$1&limit=500${2:+&regionId=$2}" | jq '.items | length'; }
+alerts() { # open alerts (all types) in the filtered region(s)
+  api "/v1/alerts?state=open" | jq --arg r "${1:-}" '[.[] | select($r == "" or (.siteId | startswith($r + "-")))] | length'
+}
 end=$(( $(date +%s) + SECONDS_UP ))
 filter=""; [[ "$REGION" != all ]] && filter="$REGION"
 while (( $(date +%s) < end )); do
-  printf '  %s  MASTERLINK=%s FLEXILINK=%s ISOLATED=%s FLASH=%s  (%ss left)\n' "$(date +%H:%M:%S)" \
-    "$(count MASTERLINK "$filter")" "$(count FLEXILINK "$filter")" "$(count ISOLATED "$filter")" \
-    "$(count FLASH "$filter")" "$(( end - $(date +%s) ))"
+  printf '  %s  MASTERLINK=%s FLEXILINK=%s ISOLATED=%s FLASH=%s  open alerts=%s  (%ss left)\n' \
+    "$(date +%H:%M:%S)" "$(count MASTERLINK "$filter")" "$(count FLEXILINK "$filter")" \
+    "$(count ISOLATED "$filter")" "$(count FLASH "$filter")" "$(alerts "$filter")" "$(( end - $(date +%s) ))"
   sleep 10
 done
 
 restore
 sleep 3
-printf '  %s  MASTERLINK=%s FLEXILINK=%s ISOLATED=%s FLASH=%s\n' "$(date +%H:%M:%S)" \
-  "$(count MASTERLINK "$filter")" "$(count FLEXILINK "$filter")" "$(count ISOLATED "$filter")" "$(count FLASH "$filter")"
+printf '  %s  MASTERLINK=%s FLEXILINK=%s ISOLATED=%s FLASH=%s  open alerts=%s\n' "$(date +%H:%M:%S)" \
+  "$(count MASTERLINK "$filter")" "$(count FLEXILINK "$filter")" "$(count ISOLATED "$filter")" \
+  "$(count FLASH "$filter")" "$(alerts "$filter")"

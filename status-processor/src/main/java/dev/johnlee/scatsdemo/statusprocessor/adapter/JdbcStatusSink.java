@@ -6,6 +6,7 @@ import dev.johnlee.scatsdemo.events.DetectorCount;
 import dev.johnlee.scatsdemo.events.Heartbeat;
 import dev.johnlee.scatsdemo.statusprocessor.app.StatusSink;
 import dev.johnlee.scatsdemo.statusprocessor.domain.Intervals;
+import dev.johnlee.scatsdemo.statusprocessor.domain.ModeAlertPolicy;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -169,6 +170,7 @@ public class JdbcStatusSink implements StatusSink {
                       .param("s", e.siteId())
                       .update();
               if (changed == 1) {
+                syncModeAlert(e.siteId(), e.modeAfter(), ts(e.eventTime()));
                 metrics.counter("scats.status.mode.changes").increment();
               } else {
                 metrics.counter("scats.status.late.ignored").increment();
@@ -176,6 +178,39 @@ public class JdbcStatusSink implements StatusSink {
               return changed == 1;
             });
     return Boolean.TRUE.equals(applied);
+  }
+
+  /**
+   * Keeps at most one open {@code MODE_CHANGE} alert per site, describing its current mode: the
+   * previous one closes when the mode changes, and a degraded mode ({@link ModeAlertPolicy}) opens
+   * a new one with the mode as its detail. Runs in the caller's transaction, after the guarded
+   * update.
+   */
+  private void syncModeAlert(String siteId, String mode, OffsetDateTime at) {
+    jdbc.sql(
+            """
+            UPDATE alert SET closed_at = :t
+            WHERE site_id = :s AND type = 'MODE_CHANGE' AND closed_at IS NULL
+            """)
+        .param("t", at)
+        .param("s", siteId)
+        .update();
+    ModeAlertPolicy.severityFor(mode)
+        .ifPresent(
+            severity -> {
+              jdbc.sql(
+                      """
+                      INSERT INTO alert (alert_id, site_id, type, severity, detail, opened_at)
+                      VALUES (:id, :s, 'MODE_CHANGE', :sev, :mode, :t) ON CONFLICT DO NOTHING
+                      """)
+                  .param("id", UUID.randomUUID())
+                  .param("s", siteId)
+                  .param("sev", severity)
+                  .param("mode", mode)
+                  .param("t", at)
+                  .update();
+              metrics.counter("scats.status.mode.alerts", "severity", severity).increment();
+            });
   }
 
   @Override

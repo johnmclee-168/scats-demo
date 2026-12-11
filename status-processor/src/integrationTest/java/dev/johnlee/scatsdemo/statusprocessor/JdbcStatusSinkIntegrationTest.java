@@ -11,6 +11,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
@@ -214,6 +215,49 @@ class JdbcStatusSinkIntegrationTest {
         new ControllerEvent(
             UUID.randomUUID().toString(), site, "R02", NOW, NOW, "ALARM", null, null, "door open");
     assertThat(sink.recordControllerEvent(alarm)).isTrue();
+  }
+
+  @Test
+  void modeChangeAlerts_degradedModeOpensOneAlertAtATimeAndMasterlinkClosesIt() {
+    String site = "R03-S021";
+    assertThat(sink.recordControllerEvent(modeChange(site, "FLASH", NOW.plusSeconds(100))))
+        .isTrue();
+    assertThat(openModeAlerts(site)).containsExactly("CRITICAL FLASH");
+
+    assertThat(sink.recordControllerEvent(modeChange(site, "ISOLATED", NOW.plusSeconds(110))))
+        .isTrue();
+    assertThat(openModeAlerts(site)).containsExactly("WARN ISOLATED");
+
+    // A late FLEXILINK (older than ISOLATED) changes nothing, alerts included.
+    assertThat(sink.recordControllerEvent(modeChange(site, "FLEXILINK", NOW.plusSeconds(105))))
+        .isFalse();
+    assertThat(openModeAlerts(site)).containsExactly("WARN ISOLATED");
+
+    assertThat(sink.recordControllerEvent(modeChange(site, "MASTERLINK", NOW.plusSeconds(120))))
+        .isTrue();
+    assertThat(openModeAlerts(site)).isEmpty();
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM alert WHERE site_id = :s AND type = 'MODE_CHANGE'"
+                        + " AND closed_at IS NOT NULL")
+                .param("s", site)
+                .query(Long.class)
+                .single())
+        .isEqualTo(2L);
+  }
+
+  private static ControllerEvent modeChange(String site, String mode, Instant at) {
+    return new ControllerEvent(
+        UUID.randomUUID().toString(), site, "R03", at, at, "MODE_CHANGE", null, mode, null);
+  }
+
+  private List<String> openModeAlerts(String site) {
+    return jdbc.sql(
+            "SELECT severity || ' ' || detail FROM alert WHERE site_id = :s"
+                + " AND type = 'MODE_CHANGE' AND closed_at IS NULL")
+        .param("s", site)
+        .query(String.class)
+        .list();
   }
 
   @Test

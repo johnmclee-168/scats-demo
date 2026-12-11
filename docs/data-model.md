@@ -96,7 +96,7 @@ Indexes: GiST on `geom`; B-tree on `region_id`; partial index on `lga_checked_at
 | --- | --- | --- |
 | `alert_id` | uuid | PK |
 | `site_id` | text | FK → site |
-| `type` | text | `LINK_LOST`, `DETECTOR_STUCK`, `DETECTOR_DEAD` or `MODE_CHANGE` |
+| `type` | text | `LINK_LOST`, `DETECTOR_STUCK`, `DETECTOR_DEAD` or `MODE_CHANGE` (a controller reported a degraded mode: `detail` is the mode; `FLASH` is CRITICAL, `ISOLATED`/`FLEXILINK` WARN; at most one open per site, closed when the site returns to `MASTERLINK`) |
 | `severity` | text | `INFO`, `WARN` or `CRITICAL` |
 | `opened_at` | timestamptz | not null |
 | `closed_at` | timestamptz | nullable |

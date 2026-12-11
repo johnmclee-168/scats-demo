@@ -10,6 +10,19 @@ import org.junit.jupiter.api.Test;
 class StatusDomainTest {
 
   @Test
+  void modeAlertPolicy_degradedModesRaiseAlertsWithSeverity() {
+    assertThat(ModeAlertPolicy.severityFor("FLASH")).contains("CRITICAL");
+    assertThat(ModeAlertPolicy.severityFor("ISOLATED")).contains("WARN");
+    assertThat(ModeAlertPolicy.severityFor("FLEXILINK")).contains("WARN");
+  }
+
+  @Test
+  void modeAlertPolicy_masterlinkAndUnknownModesRaiseNoAlert() {
+    assertThat(ModeAlertPolicy.severityFor(ModeAlertPolicy.MASTERLINK)).isEmpty();
+    assertThat(ModeAlertPolicy.severityFor("SOMETHING_ELSE")).isEmpty();
+  }
+
+  @Test
   void degreeOfSaturation_occupancyOverGreenCapped() {
     assertThat(DegreeOfSaturation.estimate(30, 0.5)).isEqualByComparingTo(new BigDecimal("0.600"));
     assertThat(DegreeOfSaturation.estimate(30, null)).isEqualByComparingTo(new BigDecimal("0.600"));
