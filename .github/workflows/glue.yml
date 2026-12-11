@@ -1,11 +1,12 @@
-# CI for the Glue module only: ruff + pytest (pure transforms, coverage gate). Deployment (upload of
-# glue/dist to S3 and Terraform script_version) is added in STAGE deploy-demo.
+# CI/CD for the Glue module only: ruff + pytest (pure transforms, coverage gate). On a push to any
+# branch, while DEMO_ENABLED=true and after manual approval in the "demo" environment, the bundle is
+# uploaded to S3 and the Glue job updated (scripts/ci/deploy-glue.sh).
 name: glue
 on:
   pull_request:
     paths: ["glue/**", ".github/workflows/glue.yml", ".github/workflows/_glue-module.yml"]
   push:
-    branches: [main]
+    branches: ["**"] # every branch
     paths: ["glue/**", ".github/workflows/glue.yml", ".github/workflows/_glue-module.yml"]
   workflow_dispatch:
 
@@ -18,11 +19,16 @@ concurrency:
 
 jobs:
   module:
+    # A push to any branch already runs this; on a pull request from the same repository, skip the
+    # duplicate run (it would show the same results). Pull requests from forks still run here.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/_glue-module.yml
     with: { path: glue }
 
   deploy-demo:
-    if: github.ref == 'refs/heads/main' && vars.DEMO_ENABLED == 'true'
+    # After a push to any branch (or a manual run), only while DEMO_ENABLED=true, and only once a reviewer
+    # approves it in the GitHub "demo" environment. Never on pull requests.
+    if: github.event_name != 'pull_request' && vars.DEMO_ENABLED == 'true'
     needs: module
     runs-on: ubuntu-latest
     environment: demo

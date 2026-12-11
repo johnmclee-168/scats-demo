@@ -230,7 +230,7 @@ scats-demo/
 # CI/CD per module (GitHub Actions)
 - **Each deployable module builds, tests and deploys in its own workflow and jobs**, so one module can be released without the others.
   - Workflows are thin callers of **reusable workflows** (`_java-module.yml`, `_node-module.yml`, `_glue-module.yml`, `_terraform-module.yml`, `_deploy-ecs.yml`) with `workflow_call` inputs (module name, path, image name, deploy target).
-- **Triggers:** `on.pull_request` and `on.push` to `main`, with **`paths` filters** for the module's folder, plus its shared inputs:
+- **Triggers:** `on.push` to **any branch** and `on.pull_request` (the pull-request run is skipped for same-repository branches, which the push already covered; fork PRs run), with **`paths` filters** for the module's folder, plus its shared inputs:
   - `schemas/avro/**` triggers simulator, status-processor, bridge, glue and e2e;
   - the OpenAPI spec triggers site-api, insights-api, web and e2e;
   - `gradle/**` and the root build files trigger all Java modules.
@@ -240,8 +240,7 @@ scats-demo/
   2. `unit-test` (with the coverage gate, and JUnit or coverage reports uploaded as artifacts);
   3. `integration-test` (Testcontainers on the runner);
   4. `build` (image or artefact tagged with the git SHA);
-  5. on `main` only, `publish` (push the image to ECR, or upload the artefact to S3);
-  6. `deploy-demo` (manual approval through the GitHub `demo` environment).
+  5. `deploy-demo`: after a push to any branch or a manual run (never on pull requests), only while `DEMO_ENABLED=true`, it **waits for manual approval** in the GitHub `demo` environment, then publishes (image to ECR, or artefact to S3) and deploys that module.
 
   A job never runs if the one before it failed.
 - **How each module deploys independently:**
@@ -304,7 +303,7 @@ flowchart LR
   - The gateway has no inbound SSH; access is through SSM Session Manager.
   - IAM has one least-privilege role per service. S3, Kinesis and RDS are encrypted with **AWS-managed** KMS keys (no customer-managed keys, for cost).
 - **Deploy pipeline:** modules deploy independently through their own workflows (see "CI/CD per module").
-  - `.github/workflows/deploy-demo.yml` is triggered manually from `main`, needs approval in the GitHub `demo` environment, and orchestrates those per-module deploys in dependency order.
+  - `.github/workflows/deploy-demo.yml` is triggered manually (from any branch), needs approval in the GitHub `demo` environment, and orchestrates those per-module deploys in dependency order.
   - It assumes the deploy roles through GitHub OIDC, applies Terraform per component (with each plan shown), deploys, and then runs `test:demo`.
   - A failed `test:demo` marks the deployment failed and prints the rollback step: redeploy the previous image tag of the module that changed.
 - **Observability in AWS:** CloudWatch dashboards and alarms for API p95 and errors, gateway heartbeat age, Kafka consumer lag (published by the gateway as custom metrics), Kinesis iterator age, Firehose delivery failures, Glue job failures and Athena bytes scanned.
@@ -420,6 +419,7 @@ STAGE:
   - an Ansible playbook that configures the region gateway, as an alternative to cloud-init.
 
 # Decisions
+- 2026-12-11 (cicd): at the user's request, module workflows run on a **push to any branch** (path filters kept), and deployment is a **manual approval step**: each deploy job runs only after a push or manual run (never on PRs), only while `DEMO_ENABLED=true`, and waits for a reviewer in the GitHub `demo` environment, which now accepts any branch (the OIDC trust is `environment:demo`, so approval is the gate). Same-repository PR runs are skipped as duplicates of the push run (halves Maven Central traffic, which was rate-limiting CI). Supersedes "push to main" and "publish on main only".
 - 2026-12-11 (more-webui-function): the site whose details are open is **ringed on the map** (bold yellow `#ffd400` outline on a thin dark edge, for contrast on any basemap) in its own GraphicsLayer above the markers; selecting it from the table or an alert also centres the map on it and zooms past the clustering scale only when it is off screen or clustered. The map exposes `data-selected-site` and says the selection in its accessible name; E2E-20 checks it.
 - 2026-12-11 (more-webui-function): demo observability: status-processor exports `scats.status.sites{region,mode}` (seeded regions only, refreshed from `site_status` every 15 s) and registers every counter at zero on start-up (a counter first seen at 9 shows no rate in Prometheus); the Grafana field-side dashboard gains mode-change, mode-alert and sites-by-mode panels. `demo_signal_injection.sh` waits until its restore is confirmed and has a `restore` mode for interrupted runs. The README has a step-by-step live demonstration (operator sign-in, Keycloak session, UI tour, R2 injection, evidence in Kafka/PostgreSQL/Grafana, operator actions).
 - 2026-12-11 (more-webui-function): operator quick wins (FR-16): shared mode filter with "Degraded only" (client-side, so map and table always match), region health panel, site detail panel (approaches, detectors, 48 h counts in 15-min buckets as an SVG line with a text summary and data table), operator notes (idempotency key kept until success), and **alert acknowledgement**: `PUT /v1/alerts/{id}/acknowledgement`, role operator + scope `notes:write` (an operator-log write; no new scope, so no Keycloak/Cognito change), first acknowledgement wins and is audited, acknowledging does not close the alert (migration V4 adds ack columns and `site_note.author_name`; display names come from `preferred_username`/`username`/`cognito:username`). The map's SDK popups are replaced by the detail panel: click a site for details, click a cluster to zoom in. UI roles are read from the token only to hide controls; the API enforces them.

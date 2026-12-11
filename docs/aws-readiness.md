@@ -18,7 +18,7 @@ Nothing below has been run against AWS yet. Every step marked **approval** creat
 
 ## Phase A: make CI green (GitHub only, no AWS cost)
 
-**Done on 2026-12-11:** the repository was made public; A1 fixed (the six Java callers grant `id-token: write` to the calling job); CodeQL has `actions: read`; the `demo` environment exists with you as required reviewer and deployments allowed only from `main`. A4 (the e2e workflow) is skipped for now, as agreed.
+**Done on 2026-12-11:** the repository was made public; A1 fixed (the six Java callers grant `id-token: write` to the calling job); CodeQL has `actions: read`; the `demo` environment exists with you as required reviewer. Later the same day the workflows were changed to run on a push to any branch, so the environment now accepts deployments from any branch; every deploy still waits for your approval. A4 (the e2e workflow) is skipped for now, as agreed.
 
 | # | Step | Detail |
 | --- | --- | --- |

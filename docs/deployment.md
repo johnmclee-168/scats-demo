@@ -99,7 +99,7 @@ The figures below are **approximate** list prices for Sydney, used for planning 
 | `scripts/ci/*.sh` | Per-module deploys used by both `demo-up` and CI: `push-image`, `deploy-ecs` (new revision → steady state → readiness → **rollback**), `deploy-gateway` (SSM → `up.sh` → readiness → **rollback**), `deploy-web`, `deploy-glue` | One implementation for local and CI |
 
 ### CI/CD
-- Each module's workflow (on `main`, when `DEMO_ENABLED=true`, after approval in the `demo` environment) pushes its image and deploys **only that module**.
+- Each module's workflow runs its CI on a push to **any branch**. Its deploy job runs only while `DEMO_ENABLED=true`, never on pull requests, and **waits for a manual approval** in the GitHub `demo` environment (Actions run → *Review deployments* → *Approve and deploy*). Once approved it pushes the module's image and deploys **only that module**. An unapproved deploy simply stays waiting and never touches AWS.
 - `deploy-demo.yml` (manual) deploys every module at one commit, then runs `e2e-cloud.yml` with the `demo` suite.
 - **Terraform is applied from the operator's machine by `demo-up`, not from CI**: a CI role able to create IAM roles would be the most powerful credential in the project; CI runs `fmt`, `validate` and `terraform test` only.
 

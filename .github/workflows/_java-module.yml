@@ -1,5 +1,5 @@
 # Reusable workflow for one Java module: lint -> unit-test (coverage gate) -> integration-test -> build
-# -> publish (main only) -> deploy-demo (manual approval). Each job calls scripts/ci/java-module.sh so
+# -> deploy-demo (any branch push, only after manual approval in the demo environment). Each job calls scripts/ci/java-module.sh so
 # every step can be reproduced locally. Actions are pinned to commit SHAs (tag in the comment).
 name: _java-module
 on:
@@ -68,10 +68,11 @@ jobs:
       - run: scripts/ci/java-module.sh ${{ inputs.module }} build ${{ github.sha }}
 
   deploy-demo:
-    # Main only, when the demo environment is up (repository variable DEMO_ENABLED=true), after manual
-    # approval in the GitHub "demo" environment: push the arm64 image tagged with the git SHA, then
-    # deploy only this module (ECS service or gateway container) with automatic rollback.
-    if: github.ref == 'refs/heads/main' && inputs.deploy-target != 'none' && vars.DEMO_ENABLED == 'true'
+    # After a push to any branch (or a manual run), only while the demo environment is up (repository
+    # variable DEMO_ENABLED=true). The job then waits until a reviewer approves it in the GitHub "demo"
+    # environment (Review deployments). Once approved: push the arm64 image tagged with the git SHA, then
+    # deploy only this module (ECS service or gateway container) with automatic rollback. Never on PRs.
+    if: github.event_name != 'pull_request' && inputs.deploy-target != 'none' && vars.DEMO_ENABLED == 'true'
     needs: build
     runs-on: ubuntu-latest
     environment: demo

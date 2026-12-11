@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: ["insights-api/**", "events/**", "schemas/avro/**", "buildSrc/**", "gradle/**", "*.gradle.kts", "docker/java-service.Dockerfile", ".github/workflows/insights-api.yml", ".github/workflows/_java-module.yml"]
   push:
-    branches: [main]
+    branches: ["**"] # every branch
     paths: ["insights-api/**", "events/**", "schemas/avro/**", "buildSrc/**", "gradle/**", "*.gradle.kts", "docker/java-service.Dockerfile", ".github/workflows/insights-api.yml", ".github/workflows/_java-module.yml"]
   workflow_dispatch:
 
@@ -17,6 +17,9 @@ concurrency:
 
 jobs:
   module:
+    # A push to any branch already runs this; on a pull request from the same repository, skip the
+    # duplicate run (it would show the same results). Pull requests from forks still run here.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     # The reusable workflow's deploy-demo job needs id-token: write (AWS OIDC). A called workflow can
     # never ask for more than its caller grants, so the caller grants it here; only that job uses it.
     permissions:

@@ -1,5 +1,5 @@
 # Reusable workflow for Terraform: fmt -> validate -> terraform test (mock providers, plan only).
-# Apply happens only in the deploy workflows, from main, after manual approval.
+# Terraform is never applied from CI: scripts/demo-up applies it from the operator's machine, after approval.
 name: _terraform-module
 on:
   workflow_call:

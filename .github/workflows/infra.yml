@@ -1,11 +1,11 @@
-# Terraform checks per module and root (fmt, validate, terraform test with mock providers). Plans
-# against AWS and applies run only in the deploy workflows, from main, after manual approval.
+# Terraform checks per module and root (fmt, validate, terraform test with mock providers), on every
+# branch push. Plans against AWS and applies run only from scripts/demo-up, after approval.
 name: infra
 on:
   pull_request:
     paths: ["infra/**", "schemas/avro/**", "insights-api/src/main/resources/athena/**", ".github/workflows/infra.yml", ".github/workflows/_terraform-module.yml"]
   push:
-    branches: [main]
+    branches: ["**"] # every branch
     paths: ["infra/**", "schemas/avro/**", "insights-api/src/main/resources/athena/**", ".github/workflows/infra.yml", ".github/workflows/_terraform-module.yml"]
   workflow_dispatch:
 
@@ -18,6 +18,9 @@ concurrency:
 
 jobs:
   terraform:
+    # A push to any branch already runs this; on a pull request from the same repository, skip the
+    # duplicate run (it would show the same results). Pull requests from forks still run here.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     strategy:
       fail-fast: false
       matrix:
