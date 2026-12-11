@@ -1,0 +1,35 @@
+# simulator configuration. Values come from environment variables; defaults suit the local Docker Compose stack.
+server:
+  port: ${SERVER_PORT:8083}
+spring:
+  application:
+    name: simulator
+app:
+  aws:
+    region: ${AWS_REGION:ap-southeast-2}
+  serde:
+    mode: ${SERDE_MODE:local}
+    registry: ${GLUE_REGISTRY_NAME:scats-demo}
+  simulator:
+    enabled: ${SIMULATOR_ENABLED:true}
+    seed: ${SIMULATOR_SEED:42}
+    heartbeat-interval: ${HEARTBEAT_INTERVAL:PT5S}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  daily-files:
+    dir: ${DAILY_FILE_DIR:build/landing}
+    bucket: ${DAILY_FILE_BUCKET:}
+  control:
+    token: ${CONTROL_TOKEN:}
+management:
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true

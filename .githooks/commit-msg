@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Enforces the commit rule from CLAUDE.md: the first line starts with feature, chore, hotfix or fix,
+# optionally followed by a scope in parentheses, then a colon. Merge and revert commits are allowed.
+# Enable once per clone:  git config core.hooksPath .githooks
+first_line=$(head -n1 "$1")
+if [[ "$first_line" =~ ^(feature|chore|hotfix|fix)(\([a-z0-9._/-]+\))?:\ .+ ]] || [[ "$first_line" =~ ^(Merge|Revert)\  ]]; then
+  exit 0
+fi
+echo "commit-msg: first line must start with feature|chore|hotfix|fix, e.g. 'feature(site-api): add bbox query'" >&2
+echo "  got: $first_line" >&2
+exit 1

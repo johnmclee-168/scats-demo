@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Link-loss drill (FR-12). Two forms:
+#   scripts/drill-link-loss               -> runs the E2E-04 scenario (isolated test sites) and reports
+#   scripts/drill-link-loss R02 [seconds]  -> takes a seeded region offline in the simulator, then prints
+#                                            region health until the link returns (for live demos)
+# Env: SIMULATOR_URL (default http://localhost:8083), CONTROL_TOKEN (if the simulator requires one).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ $# -eq 0 ]]; then
+  cd e2e && exec npx vitest run tests/local/e2e-04-link-loss.e2e.ts
+fi
+region="$1"; seconds="${2:-60}"
+sim="${SIMULATOR_URL:-http://localhost:8083}"
+hdr=(); [[ -n "${CONTROL_TOKEN:-}" ]] && hdr=(-H "X-Control-Token: $CONTROL_TOKEN")
+curl -fsS -X POST ${hdr[@]+"${hdr[@]}"} "$sim/control/link-loss?regionId=$region&seconds=$seconds"; echo
+echo "Region $region link lost for ${seconds}s. Watch the web UI (Region filter: $region)."
+echo "Status processor marks sites FLEXILINK ~35 s after the last heartbeat; they recover after the window."

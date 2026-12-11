@@ -1,0 +1,38 @@
+# End-to-end tests on every PR: unit tests for the e2e helpers, then the local and ui suites
+# against the full Docker Compose stack started in the runner. Reports are uploaded as artifacts.
+name: e2e
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  helpers:
+    uses: ./.github/workflows/_node-module.yml
+    with: { path: e2e }
+
+  local-and-ui:
+    needs: helpers
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "22", cache: npm, cache-dependency-path: "e2e/package-lock.json" }
+      - run: npm ci && npx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: scripts/e2e-local
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: e2e-reports, path: e2e/reports, if-no-files-found: ignore }

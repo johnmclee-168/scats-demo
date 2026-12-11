@@ -1,0 +1,34 @@
+# bridge configuration. Values come from environment variables; defaults suit the local Docker Compose stack.
+server:
+  port: ${SERVER_PORT:8085}
+spring:
+  application:
+    name: bridge
+app:
+  serde:
+    mode: ${SERDE_MODE:local}
+    registry: ${GLUE_REGISTRY_NAME:scats-demo}
+  aws:
+    region: ${AWS_REGION:ap-southeast-2}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  kinesis:
+    stream-arn: ${KINESIS_STREAM_ARN:arn:aws:kinesis:ap-southeast-2:000000000000:stream/scats-demo-events}
+management:
+  cloudwatch:
+    metrics:
+      export:
+        enabled: ${CLOUDWATCH_METRICS_ENABLED:false}
+        namespace: scats-demo
+        step: 1m
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true

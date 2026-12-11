@@ -1,0 +1,21 @@
+# CI/CD for site-api only: runs when site-api or its shared inputs change.
+name: site-api
+on:
+  pull_request:
+    paths: ["site-api/**", "events/**", "schemas/avro/**", "buildSrc/**", "gradle/**", "*.gradle.kts", "docker/java-service.Dockerfile", ".github/workflows/site-api.yml", ".github/workflows/_java-module.yml"]
+  push:
+    branches: [main]
+    paths: ["site-api/**", "events/**", "schemas/avro/**", "buildSrc/**", "gradle/**", "*.gradle.kts", "docker/java-service.Dockerfile", ".github/workflows/site-api.yml", ".github/workflows/_java-module.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-api-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  module:
+    uses: ./.github/workflows/_java-module.yml
+    with: { module: site-api, deploy-target: ecs }

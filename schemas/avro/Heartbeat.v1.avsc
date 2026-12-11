@@ -1,0 +1,47 @@
+{
+  "type": "record",
+  "name": "Heartbeat",
+  "namespace": "dev.johnlee.scatsdemo.events",
+  "doc": "Liveness signal per site, every 5 seconds.",
+  "fields": [
+    {
+      "name": "eventId",
+      "type": "string",
+      "doc": "UUID; deduplication key"
+    },
+    {
+      "name": "siteId",
+      "type": "string",
+      "doc": "Kafka and Kinesis partition key"
+    },
+    {
+      "name": "regionId",
+      "type": "string"
+    },
+    {
+      "name": "eventTime",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "When it happened in the field (UTC)"
+    },
+    {
+      "name": "producedAt",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "When the producer sent it (UTC)"
+    },
+    {
+      "name": "schemaVersion",
+      "type": "int"
+    },
+    {
+      "name": "sequence",
+      "type": "long",
+      "doc": "Increasing per site"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+apiVersion: 1
+providers:
+  - name: scats-demo
+    folder: John Lee SCATS Demo
+    options: { path: /var/lib/grafana/dashboards }

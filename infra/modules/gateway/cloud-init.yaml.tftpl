@@ -1,0 +1,47 @@
+#cloud-config
+# Region gateway bootstrap (no secrets here: user data is readable through instance metadata).
+write_files:
+  - path: /opt/scats-demo/gateway.conf
+    permissions: "0644"
+    content: |
+      NAME_PREFIX=${name_prefix}
+      AWS_REGION=${region}
+      REGISTRY=${registry}
+      STREAM_ARN=${stream_arn}
+      LAKE_BUCKET=${lake_bucket}
+      REGISTRY_NAME=${registry_name}
+  - path: /opt/scats-demo/versions.env
+    permissions: "0644"
+    content: |
+      TAG_SIMULATOR=${tag_simulator}
+      TAG_STATUS_PROCESSOR=${tag_status_processor}
+      TAG_BRIDGE=${tag_bridge}
+  - path: /opt/scats-demo/docker-compose.yml
+    encoding: b64
+    content: ${compose_b64}
+  - path: /opt/scats-demo/create-topics.sh
+    encoding: b64
+    permissions: "0755"
+    content: ${topics_b64}
+  - path: /opt/scats-demo/refresh-env.sh
+    encoding: b64
+    permissions: "0755"
+    content: ${refresh_b64}
+  - path: /opt/scats-demo/up.sh
+    encoding: b64
+    permissions: "0755"
+    content: ${up_b64}
+  - path: /opt/scats-demo/replay-bridge.sh
+    encoding: b64
+    permissions: "0755"
+    content: ${replay_b64}
+runcmd:
+  - dnf install -y docker
+  - systemctl enable --now docker
+  - mkdir -p /usr/local/lib/docker/cli-plugins
+  - curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-compose https://github.com/docker/compose/releases/download/${compose_version}/docker-compose-linux-aarch64
+  - curl -fsSL -o /tmp/compose.sha256 https://github.com/docker/compose/releases/download/${compose_version}/docker-compose-linux-aarch64.sha256
+  - cd /usr/local/lib/docker/cli-plugins && sed 's#\*.*#docker-compose#' /tmp/compose.sha256 | sha256sum -c -
+  - chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+  - /opt/scats-demo/refresh-env.sh
+  - /opt/scats-demo/up.sh

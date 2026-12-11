@@ -1,0 +1,68 @@
+# Field side on the region gateway EC2 (AWS demo): Kafka (KRaft) + simulator + status processor +
+# bridge. Images come from ECR, tagged with git SHAs in versions.env; secrets come from SSM at boot
+# (refresh-env.sh writes .env, never in user data). No ports are exposed outside the host.
+name: scats-demo
+
+x-java: &java
+  restart: unless-stopped
+  env_file: [.env, versions.env]
+  environment: &java-env
+    KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+    SERDE_MODE: glue
+    TZ: UTC
+
+services:
+  kafka:
+    image: apache/kafka:3.9.1
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: -Xmx512m -Xms512m
+    volumes: [kafka:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092 > /dev/null 2>&1"]
+      interval: 10s
+      retries: 30
+
+  kafka-init:
+    image: apache/kafka:3.9.1
+    depends_on: { kafka: { condition: service_healthy } }
+    volumes: ["./create-topics.sh:/create-topics.sh:ro"]
+    entrypoint: ["/bin/bash", "/create-topics.sh"]
+    environment: { BOOTSTRAP: kafka:19092 }
+    restart: "no"
+
+  status-processor:
+    <<: *java
+    image: ${REGISTRY}/scats-demo/status-processor:${TAG_STATUS_PROCESSOR}
+    environment: { <<: *java-env, SERVER_PORT: "8084", CLOUDWATCH_METRICS_ENABLED: "true", JAVA_TOOL_OPTIONS: "-Xmx384m" }
+    ports: ["127.0.0.1:8084:8084"]
+    depends_on: { kafka-init: { condition: service_completed_successfully } }
+
+  bridge:
+    <<: *java
+    image: ${REGISTRY}/scats-demo/bridge:${TAG_BRIDGE}
+    environment: { <<: *java-env, SERVER_PORT: "8085", CLOUDWATCH_METRICS_ENABLED: "true", JAVA_TOOL_OPTIONS: "-Xmx256m" }
+    ports: ["127.0.0.1:8085:8085"]
+    depends_on: { kafka-init: { condition: service_completed_successfully } }
+
+  simulator:
+    <<: *java
+    image: ${REGISTRY}/scats-demo/simulator:${TAG_SIMULATOR}
+    environment: { <<: *java-env, SERVER_PORT: "8083", SIMULATOR_ENABLED: "true", JAVA_TOOL_OPTIONS: "-Xmx256m" }
+    ports: ["127.0.0.1:8083:8083"]
+    depends_on: { kafka-init: { condition: service_completed_successfully } }
+
+volumes:
+  kafka:

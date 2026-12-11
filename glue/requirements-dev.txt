@@ -1,0 +1,4 @@
+# Local development and CI for the Glue module (the job itself runs on AWS Glue 5 / Python 3.11).
+pytest==8.4.1
+pytest-cov==6.2.1
+ruff==0.12.7

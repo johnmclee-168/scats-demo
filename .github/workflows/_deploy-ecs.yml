@@ -1,0 +1,25 @@
+# Reusable: deploy one API service to ECS at an image tag (scripts/ci/deploy-ecs.sh: new task
+# definition revision, update, wait for steady state, readiness check, rollback on failure).
+name: _deploy-ecs
+on:
+  workflow_call:
+    inputs:
+      service: { type: string, required: true }
+      tag: { type: string, required: true }
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: demo
+    concurrency:
+      group: deploy-${{ inputs.service }}-demo
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with: { role-to-assume: "${{ vars.AWS_ROLE_ECS }}", aws-region: ap-southeast-2 }
+      - run: scripts/ci/deploy-ecs.sh ${{ inputs.service }} ${{ inputs.tag }}

@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Tears the AWS demo down so nothing billable stays up (CLAUDE.md cost rule). Destroys components in
+# reverse order; keeps the Terraform state bucket, budgets and cicd (ECR images, OIDC roles - cheap).
+# KEEP_LAKE=1 keeps the lake bucket and its data. Ends by listing every resource still tagged
+# project=scats-demo so you can confirm it is clean. Set YES=1 to skip the prompt.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ -f infra/envs/demo/demo.env ]] && source infra/envs/demo/demo.env
+export AWS_REGION=ap-southeast-2 AWS_DEFAULT_REGION=ap-southeast-2
+: "${OWNER:?set OWNER}" "${ALERT_EMAILS:?set ALERT_EMAILS}"
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+STATE_BUCKET=scats-demo-tfstate-$ACCOUNT
+TAG=$(git rev-parse --short=12 HEAD)
+emails_hcl="[$(echo "$ALERT_EMAILS" | sed 's/[^,][^,]*/"&"/g')]"
+
+if [[ "${YES:-}" != 1 ]]; then
+  read -r -p "Destroy the demo environment (keeps state, budgets, ECR${KEEP_LAKE:+ and the lake})? Type 'yes': " a
+  [[ "$a" == yes ]] || { echo "cancelled"; exit 1; }
+fi
+
+destroy() {
+  local comp=$1; shift
+  echo "== destroy $comp"
+  terraform -chdir="infra/envs/demo/$comp" init -input=false -reconfigure -backend-config="bucket=$STATE_BUCKET" >/dev/null
+  terraform -chdir="infra/envs/demo/$comp" destroy -input=false -auto-approve -var "owner=$OWNER" "$@" || echo "   ($comp: nothing to destroy or already gone)"
+}
+destroy observability -var "alert_emails=$emails_hcl"
+destroy web
+destroy gateway -var "image_tags={simulator=\"$TAG\",status_processor=\"$TAG\",bridge=\"$TAG\"}"
+destroy apps -var "image_tags={site_api=\"$TAG\",insights_api=\"$TAG\",arcgis_stub=\"$TAG\"}"
+destroy athena
+destroy glue
+destroy stream
+[[ "${KEEP_LAKE:-}" == 1 ]] || destroy lake
+destroy auth
+destroy network
+
+echo "== resources still tagged project=scats-demo"
+aws resourcegroupstaggingapi get-resources --tag-filters Key=project,Values=scats-demo \
+  --query 'ResourceTagMappingList[].ResourceARN' --output text | tr '\t' '\n' | sed 's/^/   /'
+echo "Expected to remain: ECR repositories, the OIDC provider and deploy roles (cicd)${KEEP_LAKE:+, the lake bucket}."
+echo "Now record this session's cost in docs/deployment.md (Cost Explorer, a day later)."

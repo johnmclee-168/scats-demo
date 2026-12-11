@@ -1,0 +1,41 @@
+# CI/CD for the web UI only: lint + typecheck -> unit tests (coverage gate) -> build. On main, after approval
+# in the "demo" environment, it is deployed to S3 + CloudFront (scripts/ci/deploy-web.sh).
+name: web
+on:
+  pull_request:
+    paths: ["web/**", ".github/workflows/web.yml", ".github/workflows/_node-module.yml"]
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/web.yml", ".github/workflows/_node-module.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  module:
+    uses: ./.github/workflows/_node-module.yml
+    with: { path: web }
+
+  deploy-demo:
+    if: github.ref == 'refs/heads/main' && vars.DEMO_ENABLED == 'true'
+    needs: module
+    runs-on: ubuntu-latest
+    environment: demo
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: deploy-web-demo
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "22", cache: npm, cache-dependency-path: web/package-lock.json }
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with: { role-to-assume: "${{ vars.AWS_ROLE_WEB }}", aws-region: ap-southeast-2 }
+      - run: scripts/ci/deploy-web.sh

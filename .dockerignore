@@ -1,0 +1,22 @@
+# Keep the Docker build context small: images need only the boot jars (java-service), web sources
+# (web image) and the stub (arcgis-stub image).
+.git
+**/node_modules
+**/dist
+**/reports
+**/coverage
+**/.gradle
+**/.terraform
+**/.venv
+**/__pycache__
+**/build/*
+!*/build/libs
+buildSrc
+infra
+glue
+docs
+e2e/test-results
+e2e/playwright-report
+.env
+.env.*
+!.env.example

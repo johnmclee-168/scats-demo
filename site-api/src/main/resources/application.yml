@@ -1,0 +1,46 @@
+# site-api configuration. Values come from environment variables; defaults suit the local Docker Compose stack.
+server:
+  port: ${SERVER_PORT:8081}
+  shutdown: graceful
+spring:
+  application:
+    name: site-api
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/scats_demo}
+    username: ${DB_USER:scats_demo}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  flyway:
+    enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+app:
+  security:
+    issuer: ${OIDC_ISSUER:http://localhost:8180/realms/scats-demo}
+    jwk-set-uri: ${OIDC_JWK_SET_URI:http://localhost:8180/realms/scats-demo/protocol/openid-connect/certs}
+    scope-prefix: ${OIDC_SCOPE_PREFIX:}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:4173}
+  arcgis:
+    lga-layer-url: ${ARCGIS_LGA_URL:http://localhost:8090/arcgis/rest/services/LGA/FeatureServer/0}
+    lga-field: ${ARCGIS_LGA_FIELD:lganame}
+  lga:
+    retry-interval: ${LGA_RETRY_INTERVAL:PT10S}
+    retry-backoff: ${LGA_RETRY_BACKOFF:PT10S}
+management:
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true

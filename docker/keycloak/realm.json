@@ -1,0 +1,62 @@
+{
+  "realm": "scats-demo",
+  "displayName": "John Lee SCATS Demo (local)",
+  "enabled": true,
+  "sslRequired": "none",
+  "accessTokenLifespan": 900,
+  "roles": {
+    "realm": [
+      {
+        "name": "viewer",
+        "description": "Read-only access"
+      },
+      {
+        "name": "operator",
+        "description": "Viewer plus site notes",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "viewer"
+          ]
+        }
+      },
+      {
+        "name": "admin",
+        "description": "Operator plus site management",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "operator"
+          ]
+        }
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "scats-demo-web",
+      "name": "John Lee SCATS Demo web UI",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5173/*",
+        "http://localhost:4173/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*##http://localhost:4173/*"
+      }
+    },
+    {
+      "clientId": "scats-demo-cli",
+      "name": "Local CLI and end-to-end tests (password grant, local only)",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true
+    }
+  ]
+}

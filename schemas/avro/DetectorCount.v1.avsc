@@ -1,0 +1,65 @@
+{
+  "type": "record",
+  "name": "DetectorCount",
+  "namespace": "dev.johnlee.scatsdemo.events",
+  "doc": "Vehicle count and occupancy for one detector and interval (synthetic).",
+  "fields": [
+    {
+      "name": "eventId",
+      "type": "string",
+      "doc": "UUID; deduplication key"
+    },
+    {
+      "name": "siteId",
+      "type": "string",
+      "doc": "Kafka and Kinesis partition key"
+    },
+    {
+      "name": "regionId",
+      "type": "string"
+    },
+    {
+      "name": "eventTime",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "When it happened in the field (UTC)"
+    },
+    {
+      "name": "producedAt",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "When the producer sent it (UTC)"
+    },
+    {
+      "name": "schemaVersion",
+      "type": "int"
+    },
+    {
+      "name": "detectorId",
+      "type": "string"
+    },
+    {
+      "name": "intervalStart",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      }
+    },
+    {
+      "name": "intervalSeconds",
+      "type": "int"
+    },
+    {
+      "name": "volume",
+      "type": "int"
+    },
+    {
+      "name": "occupancyPct",
+      "type": "double"
+    }
+  ]
+}

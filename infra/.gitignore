@@ -1,0 +1,9 @@
+# Local Terraform artefacts and secrets (tfvars hold emails/owner; backend config holds the account id).
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+*.tfplan
+.terraform.lock.hcl.bak
+demo.env

@@ -1,0 +1,8 @@
+{
+  "siteApiUrl": "http://localhost:8081",
+  "insightsApiUrl": "http://localhost:8082",
+  "oidcAuthority": "http://localhost:8180/realms/scats-demo",
+  "oidcClientId": "scats-demo-web",
+  "oidcScope": "openid sites:read insights:read notes:write",
+  "arcgisApiKey": ""
+}

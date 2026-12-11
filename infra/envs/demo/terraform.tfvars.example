@@ -1,0 +1,4 @@
+# Copy to envs/demo/<component>/terraform.tfvars as needed (git-ignored). scripts/demo-up passes these.
+owner             = "your-name"
+github_repository = "your-github-user/scats-demo"
+alert_emails      = ["you@example.com"]
