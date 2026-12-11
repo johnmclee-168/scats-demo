@@ -21,6 +21,7 @@ jobs:
   codeql:
     runs-on: ubuntu-latest
     permissions:
+      actions: read # CodeQL reads the workflow run it belongs to
       contents: read
       security-events: write
     strategy:

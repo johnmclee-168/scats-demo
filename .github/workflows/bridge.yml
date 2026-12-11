@@ -17,5 +17,10 @@ concurrency:
 
 jobs:
   module:
+    # The reusable workflow's deploy-demo job needs id-token: write (AWS OIDC). A called workflow can
+    # never ask for more than its caller grants, so the caller grants it here; only that job uses it.
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/_java-module.yml
     with: { module: bridge, deploy-target: gateway }
