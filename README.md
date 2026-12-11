@@ -14,7 +14,7 @@ Project rules for contributors and coding agents are in [CLAUDE.md](CLAUDE.md).
 | [Architecture](docs/architecture.md) | Context and container diagrams, key flows, cross-cutting concerns |
 | [Data model](docs/data-model.md) | PostgreSQL + PostGIS schema, Avro events, Kafka topics, lake zones, Iceberg tables, DQ rules, query templates |
 | [Test plan](docs/test-plan.md) | Test pyramid, per-module unit tests, E2E-01..E2E-20, traceability |
-| [Deployment](docs/deployment.md) · [Demo script](docs/demo-script.md) | AWS demo architecture, cost, demo-up/down, CI/CD, 10-minute walkthrough |
+| [Deployment](docs/deployment.md) · [AWS readiness](docs/aws-readiness.md) · [Demo script](docs/demo-script.md) | AWS demo architecture, cost, demo-up/down, CI/CD; the checklist and verified cost estimate for the first AWS deployment; 10-minute walkthrough |
 | [Threat model](docs/threat-model.md) · [Runbook](docs/runbook.md) · [Data sources](docs/data-sources.md) | Security review, operations, licences |
 | [ADRs](docs/adr/) | 001 Kafka + Kinesis · 002 PostgreSQL + PostGIS · 003 Iceberg · 008 Idempotent consumers · 009 AWS demo hosting |
 

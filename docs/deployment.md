@@ -54,7 +54,7 @@ All resources are tagged `project=scats-demo`, `env=demo`, `managed-by=terraform
 
 ## 3. Cost estimate (to verify with the AWS Pricing Calculator for `ap-southeast-2` before the first apply)
 
-The figures below are **approximate** list prices for Sydney, used for planning only. The real numbers go into the spend log.
+The figures below are **approximate** list prices for Sydney, used for planning only. [aws-readiness.md](aws-readiness.md) re-checks them against the AWS Price List API (2026-12-11: about USD 0.16 to 0.18 per hour, mainly because Firehose bills each record in 5 KB increments). The real numbers go into the spend log.
 
 | Item | Basis | ≈ USD per hour while up |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ The figures below are **approximate** list prices for Sydney, used for planning 
 
 ### Prerequisites (once)
 1. AWS CLI v2, Terraform ≥ 1.10, Docker, Node.js 20+, JDK 21 (`brew install awscli terraform`).
-2. An AWS SSO profile for a sandbox account in `ap-southeast-2` (`aws sso login --profile <name>`; `export AWS_PROFILE=<name>`).
+2. A named AWS CLI profile signed in through the browser in `ap-southeast-2` (`aws configure set region ap-southeast-2 --profile <name>`, `aws login --region ap-southeast-2 --profile <name>`; `export AWS_PROFILE=<name>`). No access keys. Full steps and the verified cost estimate: [aws-readiness.md](aws-readiness.md).
 3. `infra/envs/demo/demo.env` (git-ignored):
    ```bash
    OWNER=your-name
