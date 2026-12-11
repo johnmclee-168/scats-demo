@@ -147,6 +147,103 @@
           "legendFormat": "{{type}}{{topic}}{{uri}}"
         }
       ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Controller mode changes applied per minute",
+      "description": "ControllerEvent MODE_CHANGE events applied to site_status (FLEXILINK / ISOLATED / FLASH / back to MASTERLINK), e.g. from demo_signal_injection.sh.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "60 * sum(rate(scats_status_mode_changes_total[1m]))",
+          "legendFormat": "mode changes"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "MODE_CHANGE alerts opened per minute, by severity",
+      "description": "Alerts opened for degraded controller modes: FLASH is CRITICAL, ISOLATED and FLEXILINK are WARN.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "60 * sum by (severity) (rate(scats_status_mode_alerts_total[1m]))",
+          "legendFormat": "{{severity}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Sites not in MASTERLINK, by region and mode",
+      "description": "From the scats_status_sites gauge (status-processor reads site_status every 15 s). During ./demo_signal_injection.sh 200 R2, R02 FLEXILINK, ISOLATED and FLASH each rise to 3, then return to 0. Stacked bars: each segment is one region and mode; empty when every site is in MASTERLINK.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (region, mode) (scats_status_sites{mode!=\"MASTERLINK\"}) > 0",
+          "legendFormat": "{{region}} {{mode}}"
+        }
+      ]
     }
   ]
 }

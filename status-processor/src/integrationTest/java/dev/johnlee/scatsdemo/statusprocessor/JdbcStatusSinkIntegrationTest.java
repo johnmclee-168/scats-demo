@@ -7,6 +7,7 @@ import dev.johnlee.scatsdemo.events.DetectorCount;
 import dev.johnlee.scatsdemo.events.Heartbeat;
 import dev.johnlee.scatsdemo.statusprocessor.adapter.Housekeeping;
 import dev.johnlee.scatsdemo.statusprocessor.adapter.JdbcStatusSink;
+import dev.johnlee.scatsdemo.statusprocessor.adapter.SiteModeGauges;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -244,6 +245,59 @@ class JdbcStatusSinkIntegrationTest {
                 .query(Long.class)
                 .single())
         .isEqualTo(2L);
+  }
+
+  @Test
+  void siteModeGauges_countSitesPerModeForSeededRegionsOnly() {
+    var registry = new SimpleMeterRegistry();
+    var gauges = new SiteModeGauges(jdbc, registry);
+    gauges.refresh();
+    double total =
+        List.of("MASTERLINK", "FLEXILINK", "ISOLATED", "FLASH").stream()
+            .mapToDouble(m -> sites(registry, "R01", m))
+            .sum();
+    assertThat(total).isEqualTo(40);
+    double flashBefore = sites(registry, "R01", "FLASH");
+
+    assertThat(sink.recordControllerEvent(modeChange("R01-S040", "FLASH", NOW.plusSeconds(500))))
+        .isTrue();
+    jdbc.sql("INSERT INTO region (region_id, name) VALUES ('ITX', 'not seeded')").update();
+    jdbc.sql(
+            """
+            INSERT INTO site (site_id, region_id, name, geom)
+            VALUES ('ITX-S1', 'ITX', 'x', ST_SetSRID(ST_MakePoint(150, -33), 4326))
+            """)
+        .update();
+    jdbc.sql(
+            """
+            INSERT INTO site_status (site_id, mode, mode_since, last_event_time)
+            VALUES ('ITX-S1', 'FLASH', now(), now())
+            """)
+        .update();
+    gauges.refresh();
+
+    assertThat(sites(registry, "R01", "FLASH")).isEqualTo(flashBefore + 1);
+    assertThat(registry.find("scats.status.sites").tag("region", "ITX").gauges()).isEmpty();
+  }
+
+  @Test
+  void counters_existAtZeroBeforeTheFirstEvent() {
+    var registry = new SimpleMeterRegistry();
+    new JdbcStatusSink(jdbc, new TransactionTemplate(new DataSourceTransactionManager()), registry);
+    assertThat(registry.get("scats.status.mode.changes").counter().count()).isZero();
+    assertThat(
+            registry.get("scats.status.mode.alerts").tag("severity", "CRITICAL").counter().count())
+        .isZero();
+    assertThat(registry.get("scats.status.link.lost").counter().count()).isZero();
+  }
+
+  private static double sites(SimpleMeterRegistry registry, String region, String mode) {
+    return registry
+        .get("scats.status.sites")
+        .tag("region", region)
+        .tag("mode", mode)
+        .gauge()
+        .value();
   }
 
   private static ControllerEvent modeChange(String site, String mode, Instant at) {

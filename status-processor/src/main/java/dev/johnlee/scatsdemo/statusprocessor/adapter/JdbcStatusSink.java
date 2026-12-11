@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -36,6 +37,23 @@ public class JdbcStatusSink implements StatusSink {
     this.jdbc = jdbc;
     this.tx = tx;
     this.metrics = metrics;
+    // Register every counter at zero, so Prometheus sees the first increase: a series that first
+    // appears with value 9 shows no rate.
+    for (String type : List.of("DetectorCount", "Heartbeat", "CycleReport")) {
+      metrics.counter("scats.status.events", "type", type);
+    }
+    for (String name :
+        List.of(
+            "scats.status.duplicates",
+            "scats.status.late.ignored",
+            "scats.status.mode.changes",
+            "scats.status.link.lost",
+            "scats.status.link.restored")) {
+      metrics.counter(name);
+    }
+    for (String severity : List.of("CRITICAL", "WARN")) {
+      metrics.counter("scats.status.mode.alerts", "severity", severity);
+    }
   }
 
   static OffsetDateTime ts(Instant i) {
