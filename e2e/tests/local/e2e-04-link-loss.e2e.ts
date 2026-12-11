@@ -41,9 +41,20 @@ describe.skipIf(remoteTarget)('E2E-04 region link loss and recovery', () => {
     await eventually(() => status(site), { until: (r) => r.body.mode === 'FLEXILINK', timeoutMs: 75_000, intervalMs: 2_000, description: 'FLEXILINK after heartbeats stop' });
     const open = await alerts(site);
     expect(open.body.filter((a) => a.type === 'LINK_LOST' && a.closedAt === null)).toHaveLength(1);
-    const health = await request<{ linkState: string; sitesByMode: Record<string, number> }>(
-      'GET',
-      `${config.siteApiUrl()}/v1/regions/${net.regionId}/health`,
+    // Each site falls back in its own transaction, so the region reaches "both sites FLEXILINK,
+    // link lost" a moment after the first site does: wait for it rather than read it once.
+    const health = await eventually(
+      () =>
+        request<{ linkState: string; sitesByMode: Record<string, number> }>(
+          'GET',
+          `${config.siteApiUrl()}/v1/regions/${net.regionId}/health`,
+        ),
+      {
+        until: (r) => r.body.sitesByMode.FLEXILINK === 2 && r.body.linkState === 'LINK_LOST',
+        timeoutMs: 20_000,
+        intervalMs: 1_000,
+        description: 'region health: both sites FLEXILINK, link lost',
+      },
     );
     expect(health.body.sitesByMode.FLEXILINK).toBe(2);
     expect(health.body.linkState).toBe('LINK_LOST');
