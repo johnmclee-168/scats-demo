@@ -29,6 +29,8 @@ Nothing below has been run against AWS yet. Every step marked **approval** creat
 
 ## Phase B: supply AWS credentials (no cost)
 
+**Done on 2026-12-11:** profile `scats-demo` (Region `ap-southeast-2`) signed in with `aws login`; the identity is the project's `AccountFullAccessRole` (an assumed role, no IAM user or access key). The Agent Toolkit for AWS is installed (skills in `~/.claude/skills`, an `aws-mcp` server in `~/.claude.json` pointed at the profile with `AWS_MCP_PROXY_PROFILES`; restart Claude Code to load it), and AWS's rules for the new AWS experience are appended to CLAUDE.md between markers.
+
 You never give anyone an access key. The AWS CLI signs you in through the browser and keeps short-lived credentials in its own store; CI gets temporary credentials through GitHub OIDC roles that Terraform creates. Nothing secret goes into the repository, `.env`, `demo.env` or GitHub secrets.
 
 | # | Step | Command or action |
@@ -42,6 +44,15 @@ You never give anyone an access key. The AWS CLI signs you in through the browse
 | B7 | Optional: let Claude Code read AWS (Agent Toolkit for AWS) | `aws configure agent-toolkit --yes --region us-east-1 --profile scats-demo` (an interactive wizard; the toolkit service lives in `us-east-1`), then add `"env": { "AWS_MCP_PROXY_PROFILES": "scats-demo" }` to the generated `aws-mcp` MCP server entry, and append the new-experience rules to CLAUDE.md between `<!-- BEGIN AWS Agent Toolkit rules -->` markers without changing existing content. This only gives Claude the same access as your profile; CLAUDE.md still requires your approval before anything is created |
 
 ## Phase C: account pre-flight (read-only, no cost)
+
+**Results on 2026-12-11:**
+
+- Plan: `aws freetier get-account-plan-state` reports the **Free plan**, USD $100 of credits, active until 10 June 2027.
+- **Blocker: Amazon Kinesis Data Streams and Amazon Data Firehose are available only on the Paid plan** (AWS's supported-services list for the new sign-up experience). Everything else the demo uses is on the Free list: EC2, EBS, VPC, Elastic Load Balancing, ECS, ECR, RDS, Glue, Athena, Cognito, CloudFront, S3, Systems Manager, CloudWatch and CloudWatch Logs, Budgets, IAM, KMS, Resource Groups. Upgrading is account-wide and cannot be reversed; charges above the remaining credit balance are billed, and a monthly spend limit can be set in AWS Settings.
+- Region: projects are assigned `us-east-2`, `eu-north-1` or `ap-southeast-2`; this project is in `ap-southeast-2` (Sydney), which every Terraform root, script and workflow enforces.
+- Quotas in Sydney: 16 on-demand EC2 vCPUs (the demo needs 2) and 30 Fargate vCPUs (it needs 0.5).
+- No budgets exist yet; `infra/envs/demo/demo.env` is created (git-ignored).
+- `terraform plan` of the bootstrap against the real project: 6 to add (state bucket, its versioning, encryption and public-access block, and the two budgets), no errors.
 
 | # | Step | Detail |
 | --- | --- | --- |
