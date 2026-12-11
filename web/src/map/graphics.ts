@@ -194,6 +194,31 @@ export function siteSetKey(sites: Site[]): string {
     .join(',');
 }
 
+/** Outline colour of the selected site's ring (bold yellow). */
+export const SELECTION_COLOR = '#ffd400';
+
+/**
+ * The ring drawn over the selected site: a bold yellow outline on a thin dark edge, so it stands
+ * out on light and dark basemaps alike (WCAG 1.4.11 non-text contrast) and around any marker.
+ */
+export function selectionGraphics(site: Pick<Site, 'lat' | 'lon'>) {
+  const geometry = { type: 'point' as const, longitude: site.lon, latitude: site.lat };
+  const ring = (color: string, width: number) => ({
+    geometry,
+    symbol: { type: 'simple-marker' as const, style: 'circle' as const, size: 26, color: [0, 0, 0, 0], outline: { color, width } },
+  });
+  return [ring('#1a1a1a', 7), ring(SELECTION_COLOR, 4)];
+}
+
+/**
+ * Where to move the view so a newly selected site is visible as itself: nowhere when it is in view
+ * and not clustered; otherwise centre on it, zoomed in just past the clustering scale if needed.
+ */
+export function selectionFocus(viewScale: number, inView: boolean, clusterMaxScale: number): { scale: number } | null {
+  if (inView && viewScale <= clusterMaxScale) return null;
+  return { scale: Math.min(viewScale, clusterMaxScale * 0.8) };
+}
+
 /** Heading for a cluster's context menu, from its aggregated attributes; worst modes first. */
 export function clusterTitle(attrs: Record<string, unknown>): string {
   const n = (k: string) => Math.round(Number(attrs[k] ?? 0));

@@ -7,7 +7,10 @@
 // click a cluster to zoom into it. Right-click (or the Context Menu key / Shift+F10) opens a menu:
 // site details (on a site), zoom in, zoom out and reset zoom; on a cluster it is titled with the
 // cluster's summary and zooms onto it.
-// `data-site-count` exposes how many features the layer holds, so e2e tests can compare map and table.
+// The selected site (details panel open) is ringed in bold yellow on its own layer above the
+// markers; selecting it from the table or an alert also brings it into view, unclustered.
+// `data-site-count` exposes how many features the layer holds, so e2e tests can compare map and table;
+// `data-selected-site` the site currently ringed.
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { Site } from '../model';
 import {
@@ -19,6 +22,8 @@ import {
   labelingInfo,
   modeRenderer,
   popupTemplate,
+  selectionFocus,
+  selectionGraphics,
   siteExtent,
   siteSetKey,
   toFeatures,
@@ -46,12 +51,19 @@ export default function SiteMap({
   apiKey,
   boundaryUrl,
   onSelectSite,
+  selectedSiteId,
 }: {
   sites: Site[];
   apiKey?: string;
   boundaryUrl?: string;
   onSelectSite?: (siteId: string) => void;
+  /** The site whose details are open; ringed on the map. */
+  selectedSiteId?: string | null;
 }) {
+  const selectedRef = useRef(selectedSiteId);
+  selectedRef.current = selectedSiteId;
+  const selectionLayerRef = useRef<__esri.GraphicsLayer | null>(null);
+  const [ringed, setRinged] = useState('');
   const onSelectRef = useRef(onSelectSite);
   onSelectRef.current = onSelectSite;
   const container = useRef<HTMLDivElement>(null);
@@ -73,6 +85,28 @@ export default function SiteMap({
     await view.goTo(new Extent({ ...box, spatialReference: { wkid: 4326 } })).catch(() => undefined);
   };
 
+  // Rings the selected site (or clears the ring); with focus, also moves the view so the site is
+  // on screen and not hidden inside a cluster.
+  const showSelection = async (focus: boolean) => {
+    const selLayer = selectionLayerRef.current;
+    const view = viewRef.current;
+    if (!selLayer || !view) return;
+    const site = sitesRef.current.find((s) => s.siteId === selectedRef.current);
+    selLayer.removeAll();
+    setRinged(site ? site.siteId : '');
+    if (!site) return;
+    const { default: Graphic } = await import('@arcgis/core/Graphic');
+    selLayer.addMany(
+      selectionGraphics(site).map((g) => new Graphic({ geometry: g.geometry, symbol: g.symbol } as __esri.GraphicProperties)),
+    );
+    if (!focus || !view.ready) return;
+    const { default: Point } = await import('@arcgis/core/geometry/Point');
+    const point = new Point({ longitude: site.lon, latitude: site.lat });
+    const inView = view.extent?.contains(point) ?? false;
+    const move = selectionFocus(view.scale, inView, CLUSTER_MAX_SCALE);
+    if (move) await view.goTo({ center: point, scale: move.scale }).catch(() => undefined);
+  };
+
   // Replaces the layer's features with the given sites (client-side source).
   const refresh = async (layer: __esri.FeatureLayer, data: Site[]) => {
     const { default: Graphic } = await import('@arcgis/core/Graphic');
@@ -86,14 +120,22 @@ export default function SiteMap({
     let view: __esri.MapView | undefined;
     let cancelled = false;
     (async () => {
-      const [{ default: esriConfig }, { default: Map }, { default: MapView }, { default: FeatureLayer }, { default: OpenStreetMapLayer }, { default: Basemap }] =
-        await Promise.all([
+      const [
+        { default: esriConfig },
+        { default: Map },
+        { default: MapView },
+        { default: FeatureLayer },
+        { default: OpenStreetMapLayer },
+        { default: Basemap },
+        { default: GraphicsLayer },
+      ] = await Promise.all([
           import('@arcgis/core/config'),
           import('@arcgis/core/Map'),
           import('@arcgis/core/views/MapView'),
           import('@arcgis/core/layers/FeatureLayer'),
           import('@arcgis/core/layers/OpenStreetMapLayer'),
           import('@arcgis/core/Basemap'),
+          import('@arcgis/core/layers/GraphicsLayer'),
         ]);
       if (cancelled || !container.current) return;
       if (apiKey) esriConfig.apiKey = apiKey;
@@ -121,7 +163,9 @@ export default function SiteMap({
         featureReduction: clusterReduction(CLUSTER_MAX_SCALE) as unknown as __esri.FeatureReductionCluster,
       });
       layerRef.current = layer;
-      const layers: __esri.Layer[] = [layer];
+      const selectionLayer = new GraphicsLayer({ title: 'Selected site', listMode: 'hide' });
+      selectionLayerRef.current = selectionLayer;
+      const layers: __esri.Layer[] = [layer, selectionLayer];
       if (boundaryUrl) {
         const boundaries = new FeatureLayer({
           url: boundaryUrl,
@@ -159,11 +203,13 @@ export default function SiteMap({
       await refresh(layer, sitesRef.current);
       await view.when();
       if (!cancelled) await fit(view, sitesRef.current);
+      if (!cancelled) await showSelection(true);
     })();
     return () => {
       cancelled = true;
       view?.destroy();
       layerRef.current = null;
+      selectionLayerRef.current = null;
       viewRef.current = null;
       fittedKey.current = null;
     };
@@ -174,7 +220,12 @@ export default function SiteMap({
   useEffect(() => {
     if (layerRef.current) void refresh(layerRef.current, sites);
     if (viewRef.current?.ready) void fit(viewRef.current, sites);
+    void showSelection(false);
   }, [sites]);
+
+  useEffect(() => {
+    void showSelection(true);
+  }, [selectedSiteId]);
 
   // Opens the menu at a point of the map (pixels), titled and targeted at a cluster if one is there.
   const openMenuAt = async (atPointer: { clientX: number; clientY: number } | null) => {
@@ -252,8 +303,9 @@ export default function SiteMap({
         className="map"
         data-testid="site-map"
         data-site-count={count}
+        data-selected-site={ringed}
         role="application"
-        aria-label={`Map of ${count} sites. Right-click, or press Shift+F10, for zoom options. Use the Table tab for the same information as a table.`}
+        aria-label={`Map of ${count} sites${ringed ? `, ${ringed} selected and outlined in yellow` : ''}. Right-click, or press Shift+F10, for zoom options. Use the Table tab for the same information as a table.`}
       />
       {menu && viewRef.current && (
         <MapContextMenu x={menu.x} y={menu.y} title={menu.title} actions={menuActions(menu)} onClose={closeMenu} />

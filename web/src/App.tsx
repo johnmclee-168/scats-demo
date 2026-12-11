@@ -145,7 +145,13 @@ export function App({ config, token, userName, onSignOut, pollMs = 10_000 }: App
             <div role="tabpanel" id="panel-map" aria-labelledby="tab-map" hidden={tab !== 'map'}>
               {tab === 'map' && shown && (
                 <Suspense fallback={<p>Loading map…</p>}>
-                  <SiteMap sites={shown} apiKey={config.arcgisApiKey} boundaryUrl={config.lgaBoundaryLayerUrl} onSelectSite={setSelectedSiteId} />
+                  <SiteMap
+                    sites={shown}
+                    apiKey={config.arcgisApiKey}
+                    boundaryUrl={config.lgaBoundaryLayerUrl}
+                    onSelectSite={setSelectedSiteId}
+                    selectedSiteId={selectedSiteId}
+                  />
                 </Suspense>
               )}
             </div>

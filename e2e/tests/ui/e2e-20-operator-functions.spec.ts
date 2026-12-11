@@ -1,8 +1,9 @@
 // E2E-20 (FR-06, FR-16, NFR-06): operator functions in the web UI against the real stack. A site of
 // a fresh test region goes to FLASH (controller event through Kafka); the operator filters the map
 // and table to degraded sites, sees the region's health, opens the site's details (approaches,
-// detectors, counts), adds a note, and acknowledges the MODE_CHANGE alert. axe finds no serious or
-// critical violations with the panels open. A viewer sees the same data without the write controls.
+// detectors, counts), adds a note, acknowledges the MODE_CHANGE alert, and sees the site ringed on the
+// map. axe finds no serious or critical violations with the panels open. A viewer sees the same data
+// without the write controls.
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signIn } from './login.js';
@@ -65,6 +66,10 @@ test.describe('E2E-20 operator functions', () => {
       await page.getByLabel('Comment (optional)').fill('crew dispatched');
       await page.getByRole('button', { name: 'Confirm acknowledge' }).click();
       await expect(page.locator('.alerts li', { hasText: flash })).toContainText(/Acknowledged by operator at .*: crew dispatched/);
+
+      // The selected site is ringed in yellow on the map (and brought into view, unclustered).
+      await page.getByRole('tab', { name: 'Map' }).click();
+      await expect(page.getByTestId('site-map')).toHaveAttribute('data-selected-site', flash, { timeout: 30_000 });
 
       const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
       expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);

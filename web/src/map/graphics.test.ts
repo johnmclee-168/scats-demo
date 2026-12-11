@@ -8,6 +8,9 @@ import {
   labelingInfo,
   MODE_SEVERITY,
   modeRenderer,
+  SELECTION_COLOR,
+  selectionFocus,
+  selectionGraphics,
   siteExtent,
   siteSetKey,
   toFeatures,
@@ -63,6 +66,20 @@ describe('map graphics', () => {
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(c.popupTemplate.content).toContain('{flashCount}');
+  });
+
+  it('rings the selected site in bold yellow on a dark edge, at the site position', () => {
+    const [edge, ring] = selectionGraphics({ lat: -33.87, lon: 151.21 });
+    expect(ring!.geometry).toEqual({ type: 'point', longitude: 151.21, latitude: -33.87 });
+    expect(ring!.symbol.outline).toEqual({ color: SELECTION_COLOR, width: 4 });
+    expect(edge!.symbol.outline.width).toBeGreaterThan(ring!.symbol.outline.width);
+    expect(ring!.symbol.color).toEqual([0, 0, 0, 0]);
+  });
+
+  it('moves the view only when the selected site is off screen or inside a cluster', () => {
+    expect(selectionFocus(20_000, true, 30_000)).toBeNull();
+    expect(selectionFocus(20_000, false, 30_000)).toEqual({ scale: 20_000 });
+    expect(selectionFocus(300_000, true, 30_000)).toEqual({ scale: 24_000 });
   });
 
   it('fits the extent of the sites with padding, or returns null when there are none', () => {
