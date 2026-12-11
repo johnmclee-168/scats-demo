@@ -9,6 +9,9 @@
 #
 #   ./demo_signal_injection.sh [seconds] [region|all]     default: 120 s, all regions
 #   ./demo_signal_injection.sh 90 R03                       only Liverpool CBD (R3 and r3 also work)
+#   ./demo_signal_injection.sh restore [region|all]         recovery: set every non-MASTERLINK site of
+#                                                           the seeded regions back to MASTERLINK (e.g.
+#                                                           after a run was killed before it restored)
 #
 # Options (environment variables):
 #   FLEXILINK=3 ISOLATED=3 FLASH=3   sites per mode in each region (0 to skip a mode)
@@ -20,6 +23,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+ACTION=inject
+if [[ "${1:-}" == restore ]]; then
+  ACTION=restore
+  shift
+  set -- 120 "${1:-all}"
+fi
 SECONDS_UP="${1:-120}"
 REGION="${2:-all}"
 SITE_API=http://localhost:8081
@@ -66,6 +75,51 @@ if [[ -n "${LINK_LOSS:-}" ]]; then
   check_region "$LINK_LOSS"
 fi
 
+publish() { # publish <MODE> <siteId:regionId>...
+  local mode="$1"; shift
+  [[ $# -gt 0 ]] || return 0
+  # kafkajs 2 + Node 26 print a harmless timer warning; the partitioner notice is informational
+  # (the default partitioner is murmur2, the same as the Java clients).
+  (cd e2e && KAFKAJS_NO_PARTITIONER_WARNING=1 node --disable-warning=TimeoutNegativeWarning \
+    tools/inject-modes.mjs "$mode" "$@") | sed 's/^/  /'
+}
+
+# Waits (up to 60 s) until every listed site reports MASTERLINK; prints how many are still pending.
+wait_masterlink() {
+  local pending=0 site
+  for _ in $(seq 1 30); do
+    pending=0
+    for site in "$@"; do
+      [[ "$(api "/v1/sites/$site/status" | jq -r .mode)" == MASTERLINK ]] || pending=$((pending + 1))
+    done
+    [[ $pending -eq 0 ]] && break
+    sleep 2
+  done
+  echo "$pending"
+}
+
+if [[ "$ACTION" == restore ]]; then
+  bold "Restoring every non-MASTERLINK site to MASTERLINK (region: $REGION)"
+  targets=()
+  ids=()
+  for r in $REGIONS; do
+    [[ "$r" =~ ^R[0-9]{2}$ ]] || continue # seeded regions only; e2e test regions clean up themselves
+    while read -r id; do
+      [[ -n "$id" ]] && targets+=("$id:$r") && ids+=("$id")
+    done < <(api "/v1/sites?regionId=$r&limit=500" | jq -r '.items[] | select(.mode != "MASTERLINK") | .siteId')
+  done
+  if [[ ${#targets[@]} -eq 0 ]]; then
+    echo "  nothing to restore: every site is in MASTERLINK"
+    exit 0
+  fi
+  echo "  ${ids[*]}"
+  publish MASTERLINK "${targets[@]}"
+  pending=$(wait_masterlink "${ids[@]}")
+  [[ "$pending" -eq 0 ]] && echo "  all ${#ids[@]} sites are back in MASTERLINK; their MODE_CHANGE alerts are closed" \
+    || die "$pending site(s) not yet back in MASTERLINK; check ./demo_local.sh logs status-processor"
+  exit 0
+fi
+
 # Choose distinct MASTERLINK sites per region, shuffled; each entry is "MODE siteId:regionId".
 PLAN=()
 for r in $REGIONS; do
@@ -85,14 +139,6 @@ for r in $REGIONS; do
 done
 [[ ${#PLAN[@]} -gt 0 || -n "${LINK_LOSS:-}" ]] || die "nothing to inject"
 
-publish() { # publish <MODE> <siteId:regionId>...
-  local mode="$1"; shift
-  [[ $# -gt 0 ]] || return 0
-  # kafkajs 2 + Node 26 print a harmless timer warning; the partitioner notice is informational
-  # (the default partitioner is murmur2, the same as the Java clients).
-  (cd e2e && KAFKAJS_NO_PARTITIONER_WARNING=1 node --disable-warning=TimeoutNegativeWarning \
-    tools/inject-modes.mjs "$mode" "$@") | sed 's/^/  /'
-}
 sites_for() {
   local m="$1" p
   for p in "${PLAN[@]+"${PLAN[@]}"}"; do
@@ -145,7 +191,17 @@ while (( $(date +%s) < end )); do
 done
 
 restore
-sleep 3
+# Wait until the status processor has applied the restore (normally a second or two; longer if it
+# is restarting), so the final line reflects the real state.
+injected=()
+for m in FLEXILINK ISOLATED FLASH; do while read -r p; do [[ -n "$p" ]] && injected+=("${p%%:*}"); done < <(sites_for $m); done
+pending=0
+[[ ${#injected[@]} -gt 0 ]] && pending=$(wait_masterlink "${injected[@]}")
+if [[ $pending -eq 0 ]]; then
+  echo "  all ${#injected[@]} injected sites are back in MASTERLINK; their MODE_CHANGE alerts are closed"
+else
+  echo "  $pending injected site(s) not yet back in MASTERLINK; check ./demo_local.sh logs status-processor"
+fi
 printf '  %s  MASTERLINK=%s FLEXILINK=%s ISOLATED=%s FLASH=%s  open alerts=%s\n' "$(date +%H:%M:%S)" \
   "$(count MASTERLINK "$filter")" "$(count FLEXILINK "$filter")" "$(count ISOLATED "$filter")" \
   "$(count FLASH "$filter")" "$(alerts "$filter")"
